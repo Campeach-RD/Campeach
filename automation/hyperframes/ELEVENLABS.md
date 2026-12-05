@@ -9,3 +9,13 @@ El 14 de noviembre de 2026 la usuaria pidió retirar `Narración: elevenlabs.io`
 El audio de los clips originales está siempre silenciado. La API recibe el guion completo; su alineación se comprueba carácter por carácter. Un error de credenciales, acceso o cuota detiene la publicación, sin sustituir la voz por el audio original o por un reel antiguo.
 
 Programación: un reel nuevo diario, todos los días a las 11:00 a. m. de Santo Domingo. Un único workflow sustituye la programación anterior. Los carruseles conservan su programación independiente. La clave está en los secretos cifrados de GitHub Actions y no se incorpora al código. La cuota mensual de la cuenta sigue siendo la que aplique ElevenLabs.
+
+## Recuperación del 5 de diciembre de 2026
+
+La cuenta tenía 143 créditos disponibles y una narración de prueba necesitaba 459. El rechazo HTTP 401 correspondía a `quota_exceeded`, no a una clave caducada. La API indicó renovación el 11 de diciembre de 2026.
+
+La usuaria autorizó otra voz gratuita temporalmente. `CAMPEACH_QUOTA_FALLBACK=edge-tts` habilita `es-DO-RamonaNeural` únicamente cuando ElevenLabs rechaza por cuota. Se vuelve a intentar ElevenLabs en cada generación y se recupera automáticamente cuando haya créditos suficientes. Los errores de autenticación siguen deteniendo el proceso. El diagnóstico registra el proveedor usado realmente.
+
+La voz temporal se probó con seis segmentos completos: 37.672 segundos, sin audio original. Se actualizó edge-tts a 7.4.2; la versión anterior devolvía HTTP 403.
+
+Las publicaciones usan URLs de medios vinculadas al commit de GitHub, sin esperar a desplegar todo el archivo de videos de la web. La espera de carruseles identifica el turno programado original; una ejecución retrasada no espera hasta la tarde del día siguiente. Las ejecuciones manuales publican cuando los medios están listos.

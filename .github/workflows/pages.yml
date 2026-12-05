@@ -3,6 +3,11 @@ name: Publicar Campeach
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'public/reels/**'
+      - 'public/carousels/**'
+      - 'automation/reel-history.json'
+      - 'automation/carousel-history.json'
   workflow_dispatch:
 
 permissions:

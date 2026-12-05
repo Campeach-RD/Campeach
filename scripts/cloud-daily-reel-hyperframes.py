@@ -59,6 +59,8 @@ def render(paths,camp,output,history):
     project=legacy.WORK_DIR/'hyperframes-project'; assets=project/'assets'
     assets.mkdir(parents=True,exist_ok=True)
     texts,timings,voice_seconds=voice_script(camp,project)
+    provider=assets/'voice.provider.json'
+    actual_voice=json.loads(provider.read_text()).get('profile',VOICE) if provider.exists() else VOICE
     total=max(32,math.ceil((voice_seconds+1.2)*30)/30)
     if not 30<=total<=45: raise RuntimeError('Narration cannot fit safely')
     start_delay=0.25
@@ -115,7 +117,7 @@ Destino: Instagram Reels. Preparación en nube, nunca depender del PC.
         {'kind':'appearsBy','selector':'#title-0','bySec':1.25},
         {'kind':'appearsBy','selector':'#title-5','bySec':total-1}]})
     legacy.save_json(project/'hyperframes.json',{'media':{'autoProxy':True}})
-    legacy.save_json(project/'media-ledger.json',{'voice':{'engine':VOICE,'duration':voice_seconds},'footage':[str(p.name) for p in paths],
+    legacy.save_json(project/'media-ledger.json',{'voice':{'engine':actual_voice,'duration':voice_seconds},'footage':[str(p.name) for p in paths],
       'music':'Carefree — Kevin MacLeod (incompetech.com), CC BY 4.0; see music-license.json'})
     legacy.run('npm','install','--prefix',project,'--no-audit','--no-fund','@hyperframes/core@0.8.145')
     carve=ROOT/'automation/hyperframes/carve.mjs'
@@ -128,8 +130,8 @@ Destino: Instagram Reels. Preparación en nube, nunca depender del PC.
        '-maxrate','5M','-bufsize','10M','-c:a','aac','-b:a','192k','-movflags','+faststart',output)
     legacy.save_json(legacy.WORK_DIR/'voice-audit.json',{'voiceDuration':voice_seconds,
         'videoDuration':total,'voiceStart':.25,'voiceEnd':voice_seconds+.25,'segments':timings,
-        'voiceEngine':VOICE,'hyperframesVersion':HF})
-    return {'style':'campeach-travel-editorial-v3','text':' '.join(texts),'voiceProfile':VOICE,
+        'voiceEngine':actual_voice,'hyperframesVersion':HF})
+    return {'style':'campeach-travel-editorial-v3','text':' '.join(texts),'voiceProfile':actual_voice,
             'contentAngle':CURRENT_PLAN['contentAngle'],'strategyVersion':CURRENT_PLAN['strategyVersion']}
 
 def validate(path):
