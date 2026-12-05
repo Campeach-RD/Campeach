@@ -26,7 +26,7 @@ jobs:
     timeout-minutes: 60
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: https://www.instagram.com/campeachrd/
     env:
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
       ADMIN_TOKEN: ${{ secrets.CAMPEACH_ADMIN_API_TOKEN }}
@@ -45,6 +45,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y fonts-liberation
           python -m pip install -r automation/requirements.txt
+          python -m unittest discover -s scripts -p test_publication_support.py
           python scripts/cloud-daily-carousel.py --camp "${{ inputs.camp }}"
       - name: Guardar fotos en GitHub
         shell: bash
@@ -58,21 +59,6 @@ jobs:
             git pull --rebase origin main
             git push origin HEAD:main
           fi
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: npm
-      - name: Construir web
-        run: |
-          npm ci
-          npm run build
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v4
-        with:
-          path: dist
-      - name: Desplegar fotos en GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
       - name: Publicar carrusel en Instagram
         shell: bash
         run: |
@@ -82,10 +68,11 @@ jobs:
           import json, os, time
           from pathlib import Path
           import requests
+          from scripts.publication_support import carousel_target, media_url
 
           result = json.loads(Path("automation/work/carousel-result.json").read_text(encoding="utf-8"))
-          revision = os.popen("git rev-parse --short HEAD").read().strip()
-          urls = [f"https://campeach-rd.github.io/Campeach/carousels/{Path(path).name}?rev={revision}" for path in result["outputs"]]
+          revision = os.popen("git rev-parse HEAD").read().strip()
+          urls = [media_url(path, revision) for path in result["outputs"]]
           for url in urls:
               for _ in range(60):
                   response = requests.get(url, timeout=30)
@@ -95,13 +82,11 @@ jobs:
               else:
                   raise RuntimeError(f"La foto no quedó pública: {url}")
 
-          # No publicar antes de las 4:00 p. m. AST (20:00 UTC), aunque GitHub inicie temprano.
-          now = dt.datetime.now(dt.timezone.utc)
-          target = now.replace(hour=20, minute=0, second=0, microsecond=0)
-          if now < target:
-              delay = (target - now).total_seconds()
-              print(f"Esperando {int(delay)} segundos hasta las 4:00 p. m. AST")
-              time.sleep(delay)
+          target = carousel_target(dt.datetime.now(dt.timezone.utc), os.environ.get("GITHUB_EVENT_NAME"))
+          while dt.datetime.now(dt.timezone.utc) < target:
+              remaining = (target - dt.datetime.now(dt.timezone.utc)).total_seconds()
+              if remaining > 0:
+                  time.sleep(min(30, remaining))
 
           endpoint = os.environ["WORKER_URL"] + "/instagram/admin/publish-carousel"
           payload = {"campId": result["campId"], "imageUrls": urls, "caption": result["caption"]}

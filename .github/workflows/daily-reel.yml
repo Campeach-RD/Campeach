@@ -26,13 +26,14 @@ jobs:
     timeout-minutes: 90
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: https://www.instagram.com/campeachrd/
     env:
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
       CAMPEACH_ADMIN_API_TOKEN: ${{ secrets.CAMPEACH_ADMIN_API_TOKEN }}
       CAMPEACH_WORKER_URL: https://campeach-instagram.nomanychat.workers.dev
       CAMPEACH_VOICE_CACHE: /home/runner/.cache/campeach-voice
       CAMPEACH_VOICE_ENGINE: elevenlabs
+      CAMPEACH_QUOTA_FALLBACK: edge-tts
       ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
       ELEVENLABS_VOICE_ID: FGY2WhTYpPnrIDTdsKH5
     steps:
@@ -60,7 +61,9 @@ jobs:
           sudo apt-get install -y ffmpeg fonts-liberation
           python -m pip install -r automation/requirements.txt
       - name: Comprobar texto y alineación
-        run: python -m unittest discover -s scripts -p test_reel_composition.py
+        run: |
+          python -m unittest discover -s scripts -p test_reel_composition.py
+          python -m unittest discover -s scripts -p test_publication_support.py
       - name: Comprobar acceso a la narración informativa
         run: python scripts/reel_elevenlabs.py --preflight
       - name: Producir y validar Reel
@@ -77,7 +80,7 @@ jobs:
             automation/work/result.json
             automation/work/voice-audit.json
             automation/work/hyperframes-project/snapshots/
-      - name: Publicar MP4 en GitHub Pages
+      - name: Guardar MP4 y obtener URL inmutable
         id: asset
         shell: bash
         run: |
@@ -98,28 +101,17 @@ jobs:
             git pull --rebase origin main
           fi
           file_name=$(basename "$output")
-          url="https://campeach-rd.github.io/Campeach/reels/${file_name}?rev=$(git rev-parse --short HEAD)"
+          revision=$(git rev-parse HEAD)
+          url="https://raw.githubusercontent.com/Campeach-RD/Campeach/${revision}/${output}"
           echo "url=$url" >> "$GITHUB_OUTPUT"
-      - name: Construir sitio con el nuevo Reel
-        run: |
-          npm ci
-          npm test
-          npm run build
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v4
-        with:
-          path: dist
-      - name: Desplegar sitio y Reel en GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
-      - name: Esperar publicación de GitHub Pages
+      - name: Comprobar MP4 público
         shell: bash
         run: |
           set -euo pipefail
-          for attempt in $(seq 1 60); do
-            type=$(curl -sSIL -o /dev/null -w '%{http_code} %{content_type}' '${{ steps.asset.outputs.url }}')
-            if [[ "$type" == 200\ video/mp4* ]]; then exit 0; fi
-            sleep 10
+          for attempt in $(seq 1 12); do
+            code=$(curl -sSLI -o /dev/null -w '%{http_code}' '${{ steps.asset.outputs.url }}')
+            if [[ "$code" == 200 ]]; then exit 0; fi
+            sleep 5
           done
           exit 1
       - name: Publicar en Instagram y registrar historial
