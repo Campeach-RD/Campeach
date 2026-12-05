@@ -2544,5 +2544,34 @@
     "idempotencyKey": "reel:2026-11-29",
     "videoUrl": "https://campeach-rd.github.io/Campeach/reels/2026-11-29-monsenor.mp4?rev=0ca028d",
     "instagramMediaId": "18019829804968840"
+  },
+  {
+    "date": "2026-12-05T13:15:00.739408+00:00",
+    "campId": "villa-altagracia",
+    "campName": "Villa Altagracia",
+    "files": [
+      "1YM3JzUlp1S9uJf87XVqJWe-3il-eSNmb",
+      "1-DHKfeIYD1KL3c4JlSc_u3-ptc1HJGYR",
+      "11x2Woch1cQRnPN6e2j-IjUE5RAac7J2y",
+      "1uwO7x3dSbSyMJMUPi77qeuqra1-hG7AP"
+    ],
+    "fileNames": [
+      "20240324_095943.mp4",
+      "IMG_2698.MOV",
+      "IMG_1795.MOV",
+      "IMG_1745.MOV"
+    ],
+    "duration": 41.813,
+    "voiceoverStyle": "campeach-travel-editorial-v3",
+    "contentAngle": "budget",
+    "strategyVersion": "2026-10-31-clear-cards",
+    "voiceProfile": "edge-tts-es-DO-RamonaNeural",
+    "voiceoverText": "Imagínate dejar atrás la rutina y cambiar de ambiente por una noche. Tu próxima escapada puede ser en Villa Altagracia. La tarifa de referencia es Desde setecientos cincuenta pesos dominicanos por noche. En Los Arroyones, Villa Altagracia: camping y cabana ecologica. También encontrarás: balneario con rio, cascada y piscina. Antes de salir, confirma la tarifa final, las condiciones y la disponibilidad. ¿Te ves aquí? Comenta INFO y te enviamos la ficha del campamento por mensaje directo.",
+    "output": "public/reels/2026-12-05-villa-altagracia.mp4",
+    "caption": "🏕️ Acampar en Villa Altagracia: haz tu plan\n📍 Los Arroyones, Villa Altagracia\n💰 Desde RD$750 por noche\n\n• Camping y cabana ecologica\n• Balneario con rio, cascada y piscina\n\nTarifa final, condiciones y disponibilidad por confirmar.\nComenta INFO y te enviamos la ficha de este campamento por DM.\n\n#CampeachRD #CampingRD #RepublicaDominicana\n\nMúsica: Carefree — Kevin MacLeod (incompetech.com). CC BY 4.0: https://creativecommons.org/licenses/by/4.0/ . Fragmento mezclado bajo narración.",
+    "pdfUrl": "https://drive.google.com/file/d/19DeWI8XrFFfgr_AP7XK5iQVoFi2gilOn/preview",
+    "idempotencyKey": "reel:2026-12-05",
+    "videoUrl": "https://raw.githubusercontent.com/Campeach-RD/Campeach/67e3d01e48caf98af529a999d306ca3d0b2feee4/public/reels/2026-12-05-villa-altagracia.mp4",
+    "instagramMediaId": "17911969272329686"
   }
 ]
