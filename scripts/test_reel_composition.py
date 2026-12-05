@@ -41,14 +41,16 @@ class ReelRegressionTests(unittest.TestCase):
         self.assertTrue(parser.videos)
         self.assertTrue(all('muted' in v for v in parser.videos))
         self.assertEqual([a['src'] for a in parser.audio],['assets/voice.wav'])
-    def test_story_only_uses_beach_opening_for_confirmed_beach(self):
+    def test_story_preserves_price_and_does_not_invent_beach(self):
+        from content_strategy import content_plan
         from reel_storytelling import storytelling_segments
-        camp={'name':'El Valle','location':'Samaná','tags':['Playa']}
-        plan={'segments':['hook','fact','Desde RD$700, sin equipos','second','confirm','cta']}
+        camp={'id':'test','name':'Destino','location':'Interior','tags':['Montaña'],
+              'priceNote':'Desde RD$700, sin equipos', 'highlights':['Camping en montaña']}
+        plan=content_plan(camp)
         story=storytelling_segments(camp,plan)
-        self.assertIn('mar',story[0]);self.assertEqual(story[2],plan['segments'][2])
-        camp['tags']=['Montaña']
-        self.assertNotIn('mar',storytelling_segments(camp,plan)[0])
+        self.assertIn(camp['priceNote'],' '.join(story))
+        self.assertNotIn('cerca del mar',' '.join(story))
+        self.assertNotIn('playa',' '.join(story).lower())
     def test_voice_access_accepts_free_and_blocks_api_errors(self):
         from unittest.mock import patch, Mock
         from reel_elevenlabs import check_voice_access
