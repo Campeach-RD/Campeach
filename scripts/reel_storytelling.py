@@ -110,6 +110,10 @@ def normalize(text):
     return ' '.join(re.findall(r'[a-z0-9]+', text))
 
 
+def fingerprint(segments):
+    return hashlib.sha256(normalize(' '.join(segments)).encode()).hexdigest()
+
+
 def _choose(bank, key, history, values, normalized_history):
     scored = []
     for index, template in enumerate(bank):
@@ -163,18 +167,23 @@ def storytelling_plan(camp, plan, history=()):
         compact[scene] = compact[scene].split(': ', 1)[-1]
     signature = lambda variants: tuple(variants[k] for k in sorted(variants))
     previous = {signature(r['voiceoverVariants']) for r in history if r.get('voiceoverVariants')}
-    if signature(selected) in previous:
+    previous_texts = {value for row in history for value in row.get('voiceoverFingerprints', [])}
+    def repeated(variants):
+        return (signature(variants) in previous or fingerprint(texts) in previous_texts
+                or fingerprint(compact) in previous_texts)
+    if repeated(selected):
         for offset in range(1, len(CLOSINGS)):
             index = (selected['closing'] + offset) % len(CLOSINGS)
             candidate = dict(selected, closing=index)
-            if signature(candidate) not in previous:
+            texts[5] = compact[5] = CLOSINGS[index].format(**values)
+            if not repeated(candidate):
                 selected = candidate
-                texts[5] = compact[5] = CLOSINGS[index].format(**values)
                 break
         else:
             raise RuntimeError('Narration combinations exhausted; add new editorial writing')
     return {'segments': texts, 'compactSegments': compact, 'variants': selected,
-            'version': VERSION, 'fingerprint': hashlib.sha256(normalize(' '.join(texts)).encode()).hexdigest()}
+            'version': VERSION, 'fingerprint': fingerprint(texts),
+            'fingerprints': list(dict.fromkeys((fingerprint(texts), fingerprint(compact))))}
 
 
 def storytelling_segments(camp, plan, compact=False, history=()):

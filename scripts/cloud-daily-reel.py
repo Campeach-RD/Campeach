@@ -405,6 +405,7 @@ def main():
         "voiceoverVariants": narration.get("voiceoverVariants"),
         "voiceoverScriptVersion": narration.get("voiceoverScriptVersion"),
         "voiceoverFingerprint": narration.get("voiceoverFingerprint"),
+        "voiceoverFingerprints": narration.get("voiceoverFingerprints", []),
         "output": str(output.relative_to(ROOT)).replace("\\", "/"),
         "caption": caption(camp),
         "pdfUrl": camp["pdfUrl"],

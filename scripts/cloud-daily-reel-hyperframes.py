@@ -134,7 +134,8 @@ Destino: Instagram Reels. Preparación en nube, nunca depender del PC.
             'contentAngle':CURRENT_PLAN['contentAngle'],'strategyVersion':CURRENT_PLAN['strategyVersion'],
             'voiceoverVariants':CURRENT_PLAN['voiceover']['variants'],
             'voiceoverScriptVersion':CURRENT_PLAN['voiceover']['version'],
-            'voiceoverFingerprint':CURRENT_PLAN['voiceover']['fingerprint']}
+            'voiceoverFingerprint':CURRENT_PLAN['voiceover']['fingerprint'],
+            'voiceoverFingerprints':CURRENT_PLAN['voiceover']['fingerprints']}
 
 def validate(path):
     data=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-show_format','-of','json',str(path)]))

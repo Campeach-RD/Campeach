@@ -39,6 +39,7 @@ class StorytellingTests(unittest.TestCase):
             signatures.add(signature)
             openings.append(ids['opening'])
             history.append({'campId': camp['id'], 'contentAngle': plan['contentAngle'],
+                            'voiceoverFingerprints': story['fingerprints'],
                             'voiceoverVariants': ids, 'voiceoverText': ' '.join(story['segments'])})
 
     def test_existing_history_without_ids_is_respected(self):
@@ -59,6 +60,13 @@ class StorytellingTests(unittest.TestCase):
         for i in (0, 4, 5):
             self.assertEqual(full[i], compact[i])
         self.assertLess(len(' '.join(compact)), len(' '.join(full)))
+
+    def test_compact_duplicate_is_blocked_even_without_variant_ids(self):
+        camp = CATALOG[0]
+        first = storytelling_plan(camp, content_plan(camp))
+        history = [{'voiceoverFingerprints': [first['fingerprints'][-1]]}]
+        second = storytelling_plan(camp, content_plan(camp), history)
+        self.assertNotEqual(first['compactSegments'], second['compactSegments'])
 
     def test_scene_facts_follow_budget_access_and_checklist_order(self):
         camp = CATALOG[0]
