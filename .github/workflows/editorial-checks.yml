@@ -31,6 +31,7 @@ jobs:
         run: |
           python -m compileall -q scripts
           python -m unittest discover -s scripts -p test_content_strategy.py
+          python -m unittest discover -s scripts -p test_reel_storytelling.py
           node automation/bosque-scheduler/test.mjs
           npm test
           npm run worker:typecheck

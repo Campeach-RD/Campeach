@@ -63,6 +63,7 @@ jobs:
       - name: Comprobar texto y alineación
         run: |
           python -m unittest discover -s scripts -p test_reel_composition.py
+          python -m unittest discover -s scripts -p test_reel_storytelling.py
           python -m unittest discover -s scripts -p test_publication_support.py
       - name: Comprobar acceso a la narración informativa
         run: python scripts/reel_elevenlabs.py --preflight

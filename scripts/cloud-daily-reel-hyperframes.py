@@ -15,7 +15,7 @@ from pathlib import Path
 import requests
 from content_strategy import content_plan
 from reel_composition import build_composition, FONT_URLS
-from reel_storytelling import storytelling_segments
+from reel_storytelling import storytelling_plan, storytelling_segments
 
 ROOT=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location('camp_legacy',ROOT/'scripts/cloud-daily-reel.py')
@@ -28,8 +28,6 @@ CURRENT_PLAN = None
 def segments(camp, compact=False):
     plan = CURRENT_PLAN or content_plan(camp)
     texts = storytelling_segments(camp,plan,compact)
-    if compact:
-        texts[4] = 'Disponibilidad, condiciones y tarifa final por confirmar.'
     return [legacy.voice_friendly_text(text) for text in texts]
 
 def voice_script(camp, project):
@@ -56,6 +54,7 @@ def voice_script(camp, project):
 def render(paths,camp,output,history):
     global CURRENT_PLAN
     CURRENT_PLAN = content_plan(camp, history)
+    CURRENT_PLAN['voiceover'] = storytelling_plan(camp, CURRENT_PLAN, history)
     project=legacy.WORK_DIR/'hyperframes-project'; assets=project/'assets'
     assets.mkdir(parents=True,exist_ok=True)
     texts,timings,voice_seconds=voice_script(camp,project)
@@ -132,7 +131,10 @@ Destino: Instagram Reels. Preparación en nube, nunca depender del PC.
         'videoDuration':total,'voiceStart':.25,'voiceEnd':voice_seconds+.25,'segments':timings,
         'voiceEngine':actual_voice,'hyperframesVersion':HF})
     return {'style':'campeach-travel-editorial-v3','text':' '.join(texts),'voiceProfile':actual_voice,
-            'contentAngle':CURRENT_PLAN['contentAngle'],'strategyVersion':CURRENT_PLAN['strategyVersion']}
+            'contentAngle':CURRENT_PLAN['contentAngle'],'strategyVersion':CURRENT_PLAN['strategyVersion'],
+            'voiceoverVariants':CURRENT_PLAN['voiceover']['variants'],
+            'voiceoverScriptVersion':CURRENT_PLAN['voiceover']['version'],
+            'voiceoverFingerprint':CURRENT_PLAN['voiceover']['fingerprint']}
 
 def validate(path):
     data=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-show_format','-of','json',str(path)]))
