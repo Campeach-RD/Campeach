@@ -2573,5 +2573,48 @@
     "idempotencyKey": "reel:2026-12-05",
     "videoUrl": "https://raw.githubusercontent.com/Campeach-RD/Campeach/67e3d01e48caf98af529a999d306ca3d0b2feee4/public/reels/2026-12-05-villa-altagracia.mp4",
     "instagramMediaId": "17911969272329686"
+  },
+  {
+    "date": "2026-12-06T22:03:14.993309+00:00",
+    "campId": "monsenor",
+    "campName": "Monseñor",
+    "files": [
+      "1SolWvO4qjR6mgpNkePEigMvmhtmjYZ8B",
+      "1RXi5nqOUIzXFFnri5nncBaFlhvGATXCO",
+      "1T7r6xFaEhAdV9k25ny1du3X_lD567wPY",
+      "1UAbf_HuKgJy_CpbOCQhGkjs2RvTydAMp"
+    ],
+    "fileNames": [
+      "20250316_093317.mp4",
+      "20250316_112726.mp4",
+      "20250316_092626.mp4",
+      "20250316_091755.mp4"
+    ],
+    "duration": 33.216,
+    "voiceoverStyle": "campeach-travel-editorial-v3",
+    "contentAngle": "experience",
+    "strategyVersion": "2026-10-31-clear-cards",
+    "voiceProfile": "edge-tts-es-DO-RamonaNeural",
+    "voiceoverText": "¿Qué necesitas saber antes de acampar en Monseñor? La propuesta del lugar: Frente a la Presa Rincon. La referencia publicada: Desde mil pesos dominicanos por noche. También aparece en la ficha: Uso de kayak 30 minutos por dia. Confirma disponibilidad, condiciones y tarifa final antes de reservar. ¿Lo añadimos a tu lista? Comenta INFO para recibir la ficha por mensaje.",
+    "voiceoverVariants": {
+      "opening": 0,
+      "detail": 0,
+      "price": 0,
+      "extra": 0,
+      "conditions": 0,
+      "closing": 0
+    },
+    "voiceoverScriptVersion": "2026-12-05-varied-storytelling",
+    "voiceoverFingerprint": "72069fb9e5c77479e4ad8beea5e7517a85da11a2c8dc223b857552fbbd454150",
+    "voiceoverFingerprints": [
+      "72069fb9e5c77479e4ad8beea5e7517a85da11a2c8dc223b857552fbbd454150",
+      "a8d8a149b0bd74959667304b366b75c684acc9b10ef1a792464e0dde2c8b203f"
+    ],
+    "output": "public/reels/2026-12-06-monsenor.mp4",
+    "caption": "🏕️ Desconecta y acampa en Monseñor\n📍 Cañabón, Bonao\n💰 Desde RD$1,000 por noche\n\n• Camping en bosque\n• Balneario tipo presa\n\nTarifa final, condiciones y disponibilidad por confirmar.\nComenta INFO y te enviamos la ficha de este campamento por DM.\n\n#CampeachRD #CampingRD #RepublicaDominicana\n\nMúsica: Carefree — Kevin MacLeod (incompetech.com). CC BY 4.0: https://creativecommons.org/licenses/by/4.0/ . Fragmento mezclado bajo narración.",
+    "pdfUrl": "https://drive.google.com/file/d/1chaVkGfTeZxd7UMigCdEQcPEWixvJNG-/preview",
+    "idempotencyKey": "reel:2026-12-06",
+    "videoUrl": "https://raw.githubusercontent.com/Campeach-RD/Campeach/fdeafc6e1106522f30068ce4a93c36683f4fd697/public/reels/2026-12-06-monsenor.mp4",
+    "instagramMediaId": "17962023375017836"
   }
 ]
