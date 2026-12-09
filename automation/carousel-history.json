@@ -1777,5 +1777,28 @@
     "caption": "🏕️ Tu plan para acampar en Hato Mayor\n📍 Hato Mayor\n💰 Desde RD$700 por noche\n\n• Camping en selva\n• Cuenta con comida/restaurante\n\nTarifa final, condiciones y disponibilidad por confirmar.\nComenta INFO y te enviamos la ficha de este campamento por DM.\n\n#CampeachRD #CampingRD #RepublicaDominicana",
     "contentAngle": "budget",
     "strategyVersion": "2026-10-31-clear-cards"
+  },
+  {
+    "date": "2026-12-09",
+    "campId": "monsenor",
+    "files": [
+      "1ub6EXIgjceJydzMpjcIyd7INLAf98iGa",
+      "1bZOMsnewpTWoCKpTJJAeitL9kgNffYsv",
+      "1h4CquG0mLA7PNe4TmSiCYyrAks3tpFXt",
+      "1WNY4AKR0Ed55ITrcT6agE6x7WFeWIOCB",
+      "1z2VowGegzCwObi6h_5xC9POIgvomXEW0",
+      "1TU8-EyBQCdE6pyZ4xT_i4lAKW0bTU5Zd"
+    ],
+    "outputs": [
+      "public/carousels/2026-12-09-monsenor-01.jpg",
+      "public/carousels/2026-12-09-monsenor-02.jpg",
+      "public/carousels/2026-12-09-monsenor-03.jpg",
+      "public/carousels/2026-12-09-monsenor-04.jpg",
+      "public/carousels/2026-12-09-monsenor-05.jpg",
+      "public/carousels/2026-12-09-monsenor-06.jpg"
+    ],
+    "caption": "🏕️ Antes de acampar en Monseñor\n📍 Cañabón, Bonao\n💰 Desde RD$1,000 por noche\n\n• Camping en bosque\n• Balneario tipo presa\n\nTarifa final, condiciones y disponibilidad por confirmar.\nComenta INFO y te enviamos la ficha de este campamento por DM.\n\n#CampeachRD #CampingRD #RepublicaDominicana",
+    "contentAngle": "checklist",
+    "strategyVersion": "2026-10-31-clear-cards"
   }
 ]
