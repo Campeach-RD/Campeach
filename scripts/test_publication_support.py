@@ -1,6 +1,7 @@
 import unittest
 from datetime import datetime, timezone
-from publication_support import carousel_target, media_url
+from publication_support import (carousel_target, media_url, reel_publication_day,
+                                 reel_slot_is_open, verify_reel_publication)
 from reel_elevenlabs import check_voice_access
 from unittest.mock import Mock, patch
 
@@ -38,4 +39,29 @@ class PublicationRecoveryTests(unittest.TestCase):
         with patch('reel_elevenlabs._generate_elevenlabs',side_effect=RuntimeError('HTTP 401 invalid_key')),patch('reel_edge_voice.generate_edge_voice') as fallback,patch.dict('os.environ',{'CAMPEACH_QUOTA_FALLBACK':'edge-tts'}):
             with self.assertRaises(RuntimeError):generate_voice(['Hola'],'unused.wav')
             fallback.assert_not_called()
+class ReelScheduleTests(unittest.TestCase):
+    def test_midnight_boundary_is_local(self):
+        self.assertEqual(reel_publication_day(datetime(2026,12,9,0,52,tzinfo=timezone.utc)), '2026-12-08')
+        self.assertEqual(reel_publication_day(datetime(2026,12,10,5,16,tzinfo=timezone.utc)), '2026-12-10')
+
+    def test_overnight_runs_do_not_block_or_publish(self):
+        self.assertFalse(reel_slot_is_open(datetime(2026,12,10,5,16,tzinfo=timezone.utc), 'schedule'))
+        self.assertFalse(reel_slot_is_open(datetime(2026,12,10,14,59,tzinfo=timezone.utc), 'schedule'))
+        self.assertTrue(reel_slot_is_open(datetime(2026,12,10,15,0,tzinfo=timezone.utc), 'schedule'))
+
+    def test_same_local_day_can_publish_and_guard_rejects_stale_and_mismatched_assets(self):
+        day = '2026-12-10'
+        now = datetime(2026,12,10,15,10,tzinfo=timezone.utc)
+        result = {'date': '2026-12-11T00:00:00Z', 'publicationDate': day,
+                  'idempotencyKey': f'reel:{day}', 'campId': 'el-valle',
+                  'output': f'public/reels/{day}-el-valle.mp4'}
+        verify_reel_publication(result, now, 'schedule', day)
+        verify_reel_publication(result, datetime(2026,12,10,10,tzinfo=timezone.utc), 'workflow_dispatch', day)
+        with self.assertRaises(RuntimeError):
+            verify_reel_publication(result, datetime(2026,12,11,4,tzinfo=timezone.utc), 'schedule', day)
+        for field in ('output','idempotencyKey','publicationDate'):
+            with self.subTest(field=field), self.assertRaises(RuntimeError):
+                verify_reel_publication(dict(result, **{field:'stale'}), now, 'schedule', day)
+
+
 if __name__=='__main__':unittest.main()
