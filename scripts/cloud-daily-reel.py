@@ -6,10 +6,11 @@ import random
 import re
 import subprocess
 import time
-from datetime import datetime, timezone
+from datetime import date as calendar_date, datetime, timezone
 from pathlib import Path
 
 from content_strategy import camp_order
+from publication_support import reel_publication_day
 
 import edge_tts
 import requests
@@ -363,7 +364,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--camp", default="")
     parser.add_argument("--render-only", action="store_true")
+    parser.add_argument("--publication-day", type=calendar_date.fromisoformat)
     args = parser.parse_args()
+    publication_day = (args.publication_day.isoformat() if args.publication_day
+                       else reel_publication_day(datetime.now(timezone.utc)))
     WORK_DIR.mkdir(parents=True, exist_ok=True)
     REELS_DIR.mkdir(parents=True, exist_ok=True)
     history = load_json(HISTORY_PATH)
@@ -385,13 +389,13 @@ def main():
     else:
         raise RuntimeError("Ningún campamento tiene cuatro videos verticales utilizables: " + "; ".join(attempt_errors))
     camp = next(item for item in catalog["camps"] if normalized_id(item["id"]) == normalized_id(camp_id))
-    date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    filename = f"{date}-{camp_id}.mp4"
+    filename = f"{publication_day}-{camp_id}.mp4"
     output = REELS_DIR / filename
     narration = render(paths, camp, output, history)
     seconds = validate(output)
     result = {
         "date": datetime.now(timezone.utc).isoformat(),
+        "publicationDate": publication_day,
         "campId": camp_id,
         "campName": camp["name"],
         "files": [item["id"] for item in selected],
@@ -409,7 +413,7 @@ def main():
         "output": str(output.relative_to(ROOT)).replace("\\", "/"),
         "caption": caption(camp),
         "pdfUrl": camp["pdfUrl"],
-        "idempotencyKey": f"reel:{date}",
+        "idempotencyKey": f"reel:{publication_day}",
     }
     save_json(WORK_DIR / "result.json", result)
     print(json.dumps(result, ensure_ascii=True))

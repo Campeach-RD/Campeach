@@ -2,8 +2,8 @@ name: Reels de Campeach (diario · HyperFrames y ElevenLabs)
 
 on:
   schedule:
-    # Preparar el video y la narración; la publicación espera hasta las 11:00 AST.
-    - cron: "10 14 * * *"
+    # Iniciar producción después de las 11:00 AST, sin mantener un runner esperando.
+    - cron: "10 15 * * *"
   workflow_dispatch:
     inputs:
       camp:
@@ -41,38 +41,74 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+      - name: Comprobar fecha local y publicación existente
+        id: slot
+        env:
+          PYTHONPATH: scripts
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from datetime import datetime, timezone
+          import json
+          import os
+          from pathlib import Path
+          from publication_support import reel_publication_day, reel_slot_is_open
+
+          now = datetime.now(timezone.utc)
+          day = reel_publication_day(now)
+          history = json.loads(Path("automation/reel-history.json").read_text(encoding="utf-8"))
+          if not reel_slot_is_open(now, os.environ["GITHUB_EVENT_NAME"]):
+              # Fail visibly so an unexpected early trigger cannot look like publication.
+              raise RuntimeError("El horario de publicación aún no abre en Santo Domingo")
+          already_published = any(
+              item.get("idempotencyKey") == f"reel:{day}" and item.get("instagramMediaId")
+              for item in history
+          )
+          print(f"Fecha local: {day}; reel ya publicado: {already_published}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print(f"day={day}", file=output)
+              print(f"produce={'false' if already_published else 'true'}", file=output)
+          PY
       - uses: actions/setup-python@v6
+        if: steps.slot.outputs.produce == 'true'
         with:
           python-version: "3.11"
           cache: pip
           cache-dependency-path: |
             automation/requirements.txt
       - uses: actions/setup-node@v6
+        if: steps.slot.outputs.produce == 'true'
         with:
           node-version: 24
           cache: npm
       - uses: actions/cache@v4
+        if: steps.slot.outputs.produce == 'true'
         with:
           path: /home/runner/.cache/campeach-voice
           key: campeach-elevenlabs-spanish-story-v2
       - name: Instalar herramientas
+        if: steps.slot.outputs.produce == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg fonts-liberation
           python -m pip install -r automation/requirements.txt
       - name: Comprobar texto y alineación
+        if: steps.slot.outputs.produce == 'true'
         run: |
           python -m unittest discover -s scripts -p test_reel_composition.py
           python -m unittest discover -s scripts -p test_reel_storytelling.py
           python -m unittest discover -s scripts -p test_publication_support.py
       - name: Comprobar acceso a la narración informativa
+        if: steps.slot.outputs.produce == 'true'
         run: python scripts/reel_elevenlabs.py --preflight
       - name: Producir y validar Reel
+        if: steps.slot.outputs.produce == 'true'
         env:
           CAMP: ${{ inputs.camp }}
-        run: python scripts/cloud-daily-reel-hyperframes.py --camp "$CAMP"
+          PUBLICATION_DAY: ${{ steps.slot.outputs.day }}
+        run: python scripts/cloud-daily-reel-hyperframes.py --camp "$CAMP" --publication-day "$PUBLICATION_DAY"
       - name: Guardar diagnóstico privado del Reel
-        if: always()
+        if: always() && steps.slot.outputs.produce == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: campamento-reel-diagnostico
@@ -82,7 +118,10 @@ jobs:
             automation/work/voice-audit.json
             automation/work/hyperframes-project/snapshots/
       - name: Guardar MP4 y obtener URL inmutable
+        if: steps.slot.outputs.produce == 'true'
         id: asset
+        env:
+          PUBLICATION_DAY: ${{ steps.slot.outputs.day }}
         shell: bash
         run: |
           set -euo pipefail
@@ -92,7 +131,7 @@ jobs:
           git pull --rebase origin main
           git add -- "$output"
           if ! git diff --cached --quiet; then
-            git commit -m "Publica Reel diario $(date -u +%F)"
+            git commit -m "Prepara MP4 del Reel ($PUBLICATION_DAY)"
             for attempt in 1 2 3; do
               if git push origin HEAD:main; then break; fi
               if [[ "$attempt" == 3 ]]; then exit 1; fi
@@ -101,11 +140,11 @@ jobs:
           else
             git pull --rebase origin main
           fi
-          file_name=$(basename "$output")
           revision=$(git rev-parse HEAD)
           url="https://raw.githubusercontent.com/Campeach-RD/Campeach/${revision}/${output}"
           echo "url=$url" >> "$GITHUB_OUTPUT"
       - name: Comprobar MP4 público
+        if: steps.slot.outputs.produce == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -116,27 +155,32 @@ jobs:
           done
           exit 1
       - name: Publicar en Instagram y registrar historial
+        if: steps.slot.outputs.produce == 'true'
         env:
           VIDEO_URL: ${{ steps.asset.outputs.url }}
+          PUBLICATION_DAY: ${{ steps.slot.outputs.day }}
+          PYTHONPATH: scripts
         shell: bash
         run: |
           set -euo pipefail
           python - <<'PY'
-          import json, os, time
-          from datetime import datetime, timezone, timedelta
+          import json, os
+          from datetime import datetime, timezone
           from pathlib import Path
           import requests
+          from publication_support import verify_reel_publication
 
           root = Path.cwd()
           result = json.loads((root / "automation/work/result.json").read_text(encoding="utf-8"))
-          if os.environ.get("GITHUB_EVENT_NAME") == "schedule":
-              ast = timezone(timedelta(hours=-4))
-              now = datetime.now(ast)
-              target = now.replace(hour=11, minute=0, second=0, microsecond=0)
-              while datetime.now(ast) < target:
-                  time.sleep(min(30, (target - datetime.now(ast)).total_seconds()))
-              if datetime.now(ast).date().isoformat() != result["date"][:10]:
-                  raise RuntimeError("El Reel no corresponde a hoy; no publicar contenido atrasado")
+          verify_reel_publication(
+              result, datetime.now(timezone.utc), os.environ["GITHUB_EVENT_NAME"], os.environ["PUBLICATION_DAY"]
+          )
+          history_path = root / "automation/reel-history.json"
+          history = json.loads(history_path.read_text(encoding="utf-8"))
+          if any(item.get("idempotencyKey") == result["idempotencyKey"] and item.get("instagramMediaId")
+                 for item in history):
+              print("El reel del día ya está registrado; no se publica de nuevo.")
+              raise SystemExit(0)
           catalog = json.loads((root / "worker/catalog.generated.json").read_text(encoding="utf-8"))
           normalize_id = lambda value: str(value).replace("ñ", "n").replace("Ñ", "N")
           camp = next(item for item in catalog["camps"] if normalize_id(item["id"]) == normalize_id(result["campId"]))
@@ -157,16 +201,15 @@ jobs:
           published = response.json()
           result["videoUrl"] = os.environ["VIDEO_URL"]
           result["instagramMediaId"] = published["mediaId"]
-          history_path = root / "automation/reel-history.json"
-          history = json.loads(history_path.read_text(encoding="utf-8"))
-          if not any(item.get("idempotencyKey") == result["idempotencyKey"] for item in history):
-              history.append(result)
+          print(f"Instagram confirmó media ID: {published['mediaId']}")
+          history = [item for item in history if item.get("idempotencyKey") != result["idempotencyKey"]]
+          history.append(result)
           history_path.write_text(json.dumps(history, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
           PY
           git add automation/reel-history.json
           git stash push --include-untracked --keep-index -m "reel-temporales" >/dev/null || true
           if ! git diff --cached --quiet; then
-            git commit -m "Registra Reel diario $(date -u +%F)"
+            git commit -m "Registra Reel diario ($PUBLICATION_DAY)"
             git pull --rebase origin main
             git push origin HEAD:main
           fi

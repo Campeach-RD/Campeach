@@ -30,3 +30,25 @@ def carousel_target(now, event_name):
         if slot.weekday() in (1, 3) and slot <= now:
             return slot.replace(hour=20, minute=0)
     raise RuntimeError('No scheduled carousel slot found')
+
+
+def reel_publication_day(now):
+    """Calendar date in Santo Domingo (UTC-04 year-round), not the render timestamp."""
+    if now.tzinfo is None or now.utcoffset() is None:
+        raise ValueError('An aware timestamp is required')
+    return now.astimezone(timezone(timedelta(hours=-4))).date().isoformat()
+
+
+def reel_slot_is_open(now, event_name):
+    reel_publication_day(now)  # Validate that the timestamp is aware.
+    local = now.astimezone(timezone(timedelta(hours=-4)))
+    return event_name != 'schedule' or local.hour >= 11
+
+
+def verify_reel_publication(result, now, event_name, expected_day):
+    if expected_day != reel_publication_day(now) or not reel_slot_is_open(now, event_name):
+        raise RuntimeError('El Reel no corresponde a la ventana de hoy en Santo Domingo')
+    if (result.get('publicationDate') != expected_day
+            or result.get('idempotencyKey') != f'reel:{expected_day}'
+            or result.get('output') != f"public/reels/{expected_day}-{result.get('campId')}.mp4"):
+        raise RuntimeError('La fecha, el archivo y la clave del Reel no coinciden')
