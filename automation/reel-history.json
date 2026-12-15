@@ -2616,5 +2616,49 @@
     "idempotencyKey": "reel:2026-12-06",
     "videoUrl": "https://raw.githubusercontent.com/Campeach-RD/Campeach/fdeafc6e1106522f30068ce4a93c36683f4fd697/public/reels/2026-12-06-monsenor.mp4",
     "instagramMediaId": "17962023375017836"
+  },
+  {
+    "date": "2026-12-15T19:45:02.596671+00:00",
+    "publicationDate": "2026-12-15",
+    "campId": "el-valle",
+    "campName": "El Valle, Samana",
+    "files": [
+      "1ESrNYQcOekfUVdgFA3Vc7kPPr7VZOdcQ",
+      "1FUM4iL3iICiKffgiWOXymgqxM1FebOPB",
+      "1EoGJEYLMggGd4-I4KXHR6gIDs9RZK34Q",
+      "1E1bvA-AXjUq3Y4NEZA-IHDpy-GNCrI9u"
+    ],
+    "fileNames": [
+      "20241228_121415.mp4",
+      "20241228_092000.mp4",
+      "20241228_121100.mp4",
+      "20241228_143944.mp4"
+    ],
+    "duration": 32.0,
+    "voiceoverStyle": "campeach-travel-editorial-v3",
+    "contentAngle": "checklist",
+    "strategyVersion": "2026-10-31-clear-cards",
+    "voiceProfile": "elevenlabs-spanish-storytelling",
+    "voiceoverText": "Un destino para tu lista: El Valle, Samana. Para ubicarte: Cuenta con comida/restaurante. Para calcular tu presupuesto: Desde setecientos pesos dominicanos por noche; camping no incluye equipos. Hay otro detalle: Balneario de playa. Antes de decidir, verifica tarifa final, condiciones y disponibilidad. Comenta INFO y conoce los detalles del campamento por mensaje directo.",
+    "voiceoverVariants": {
+      "opening": 1,
+      "detail": 1,
+      "price": 1,
+      "extra": 1,
+      "conditions": 1,
+      "closing": 1
+    },
+    "voiceoverScriptVersion": "2026-12-05-varied-storytelling",
+    "voiceoverFingerprint": "5bd70e54e4cf159809451690e61c80a3cc90eea617a4307c61fa32a5aa0598bc",
+    "voiceoverFingerprints": [
+      "5bd70e54e4cf159809451690e61c80a3cc90eea617a4307c61fa32a5aa0598bc",
+      "50135a449db03b5cf04fea568cfee8ce72986006d880cf68b3995bff1fbaf155"
+    ],
+    "output": "public/reels/2026-12-15-el-valle.mp4",
+    "caption": "🏕️ Antes de acampar en El Valle, Samana\n📍 El Valle, Samana\n💰 Desde RD$700 por noche; camping no incluye equipos\n\n• Camping de playa\n• Cuenta con comida/restaurante\n\nTarifa final, condiciones y disponibilidad por confirmar.\nComenta INFO y te enviamos la ficha de este campamento por DM.\n\n#CampeachRD #CampingRD #RepublicaDominicana\n\nMúsica: Carefree — Kevin MacLeod (incompetech.com). CC BY 4.0: https://creativecommons.org/licenses/by/4.0/ . Fragmento mezclado bajo narración.",
+    "pdfUrl": "https://drive.google.com/file/d/1yVMFT4FCLcD2FF5Jlg0xHBs5IL5QjvHR/preview",
+    "idempotencyKey": "reel:2026-12-15",
+    "videoUrl": "https://raw.githubusercontent.com/Campeach-RD/Campeach/0930f48695910cbd7820394002892408530576c8/public/reels/2026-12-15-el-valle.mp4",
+    "instagramMediaId": "18187391236425873"
   }
 ]
