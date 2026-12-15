@@ -1,11 +1,24 @@
 import unittest
 from datetime import datetime, timezone
-from publication_support import (carousel_target, media_url, reel_publication_day,
+from publication_support import (carousel_due, carousel_target, media_url, reel_publication_day,
                                  reel_slot_is_open, verify_reel_publication)
 from reel_elevenlabs import check_voice_access
 from unittest.mock import Mock, patch
 
 class PublicationRecoveryTests(unittest.TestCase):
+    def test_daily_carousel_and_confirmed_retry(self):
+        for day in range(7, 14):
+            now = datetime(2026, 12, day, 19, 30, tzinfo=timezone.utc)
+            self.assertTrue(carousel_due(now, 'schedule', []))
+            self.assertEqual(carousel_target(now, 'schedule'), now.replace(hour=20, minute=0))
+            prepared = {'date': now.date().isoformat()}
+            self.assertTrue(carousel_due(now, 'schedule', [prepared]))
+            confirmed = dict(prepared, instagramMediaId='123')
+            self.assertFalse(carousel_due(now.replace(hour=21), 'schedule', [confirmed]))
+            self.assertFalse(carousel_due(now.replace(hour=23), 'workflow_dispatch', [confirmed]))
+            self.assertFalse(carousel_due(now.replace(hour=1), 'schedule', []))
+            self.assertFalse(carousel_due(now.replace(hour=18), 'schedule', []))
+
     def test_delayed_thursday_run_does_not_sleep_until_friday_evening(self):
         now=datetime(2026,12,4,10,11,tzinfo=timezone.utc)
         self.assertEqual(carousel_target(now,'schedule'),datetime(2026,12,3,20,tzinfo=timezone.utc))

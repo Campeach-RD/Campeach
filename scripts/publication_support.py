@@ -15,21 +15,27 @@ def media_url(path, revision):
 
 
 def carousel_target(now, event_name):
-    """A delayed scheduled run belongs to the most recent Tue/Thu 19:30 UTC slot.
-
-    Do not roll it forward to the next day's 20:00 UTC and sleep for hours.
-    Manual runs publish as soon as the images are ready.
-    """
+    """Daily preparation at 19:30 UTC, publication at 20:00 UTC."""
     if now.tzinfo is None:
         raise ValueError('An aware UTC timestamp is required')
     now = now.astimezone(timezone.utc)
     if event_name != 'schedule':
         return now
-    for days in range(8):
-        slot = (now - timedelta(days=days)).replace(hour=19, minute=30, second=0, microsecond=0)
-        if slot.weekday() in (1, 3) and slot <= now:
-            return slot.replace(hour=20, minute=0)
-    raise RuntimeError('No scheduled carousel slot found')
+    slot = now.replace(hour=19, minute=30, second=0, microsecond=0)
+    if now < slot:
+        slot -= timedelta(days=1)
+    return slot.replace(hour=20, minute=0)
+
+
+def carousel_due(now, event_name, history):
+    day = reel_publication_day(now)
+    utc = now.astimezone(timezone.utc)
+    # The publisher also deduplicates by UTC date. Do not consume tomorrow's key.
+    if event_name == 'schedule' and carousel_target(now, event_name).date() != utc.date():
+        return False
+    if utc.date().isoformat() != day:
+        return False
+    return not any(row.get('date') == day and row.get('instagramMediaId') for row in history)
 
 
 def reel_publication_day(now):

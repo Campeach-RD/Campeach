@@ -1,9 +1,10 @@
-name: Carruseles de Campeach (2 por semana)
+name: Carruseles de Campeach (diario)
 
 on:
   schedule:
     # GitHub puede demorar el inicio. Arrancamos antes y esperamos hasta las 4:00 p. m. AST para publicar.
-    - cron: "30 19 * * 2,4"
+    - cron: "30 19,21 * * *"
+    - cron: "05 23 * * *"
   workflow_dispatch:
     inputs:
       camp:
@@ -36,30 +37,54 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+      - name: Comprobar horario y confirmación del carrusel
+        id: slot
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from datetime import datetime, timezone
+          from pathlib import Path
+          from scripts.publication_support import carousel_due, reel_publication_day
+          now = datetime.now(timezone.utc)
+          history = json.loads(Path("automation/carousel-history.json").read_text(encoding="utf-8"))
+          due = carousel_due(now, os.environ["GITHUB_EVENT_NAME"], history)
+          print(f"Fecha local: {reel_publication_day(now)}; preparar carrusel: {due}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print(f"produce={str(due).lower()}", file=output)
+              print(f"day={reel_publication_day(now)}", file=output)
+          PY
       - uses: actions/setup-python@v6
+        if: steps.slot.outputs.produce == 'true'
         with:
           python-version: "3.13"
           cache: pip
       - name: Preparar fotos uniformes
+        if: steps.slot.outputs.produce == 'true'
+        env:
+          CAMP: ${{ inputs.camp }}
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y fonts-liberation
           python -m pip install -r automation/requirements.txt
           python -m unittest discover -s scripts -p test_publication_support.py
-          python scripts/cloud-daily-carousel.py --camp "${{ inputs.camp }}"
+          python scripts/cloud-daily-carousel.py --camp "$CAMP"
       - name: Guardar fotos en GitHub
+        if: steps.slot.outputs.produce == 'true'
         shell: bash
         run: |
           set -euo pipefail
           git config user.name "Campeach Automation"
           git config user.email "campingsrd@gmail.com"
-          git add public/carousels automation/carousel-history.json
+          git add public/carousels
           if ! git diff --cached --quiet; then
             git commit -m "Prepara carrusel diario $(date -u +%F)"
             git pull --rebase origin main
             git push origin HEAD:main
           fi
       - name: Publicar carrusel en Instagram
+        if: steps.slot.outputs.produce == 'true'
+        env:
+          PUBLICATION_DAY: ${{ steps.slot.outputs.day }}
         shell: bash
         run: |
           set -euo pipefail
@@ -68,7 +93,7 @@ jobs:
           import json, os, time
           from pathlib import Path
           import requests
-          from scripts.publication_support import carousel_target, media_url
+          from scripts.publication_support import carousel_target, carousel_due, media_url, reel_publication_day
 
           result = json.loads(Path("automation/work/carousel-result.json").read_text(encoding="utf-8"))
           revision = os.popen("git rev-parse HEAD").read().strip()
@@ -92,6 +117,13 @@ jobs:
           payload = {"campId": result["campId"], "imageUrls": urls, "caption": result["caption"]}
           last_error = None
           for attempt in range(1, 7):
+              now = dt.datetime.now(dt.timezone.utc)
+              path = Path("automation/carousel-history.json")
+              history = json.loads(path.read_text(encoding="utf-8"))
+              if result["date"] != os.environ["PUBLICATION_DAY"] or result["date"] != reel_publication_day(now):
+                  raise RuntimeError("El carrusel ya no corresponde a la fecha de hoy")
+              if not carousel_due(now, os.environ["GITHUB_EVENT_NAME"], history):
+                  raise RuntimeError("Carrusel ya confirmado o fuera de la ventana de publicación")
               try:
                   response = requests.post(
                       endpoint,
@@ -103,6 +135,10 @@ jobs:
                       published = response.json()
                       if not published.get("mediaId"):
                           raise RuntimeError(f"Meta no devolvió mediaId: {published}")
+                      result["instagramMediaId"] = published["mediaId"]
+                      history = [item for item in history if item.get("date") != result["date"]]
+                      history.append(result)
+                      path.write_text(json.dumps(history, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
                       print(json.dumps(published, ensure_ascii=False))
                       break
                   detail = response.text[:1000]
@@ -117,3 +153,10 @@ jobs:
               print(f"Intento {attempt} falló; reintentando en {wait} segundos: {last_error}")
               time.sleep(wait)
           PY
+          git add automation/carousel-history.json
+          git commit -m "Registra carrusel confirmado ($PUBLICATION_DAY)"
+          for attempt in 1 2 3; do
+            git pull --rebase origin main
+            if git push origin HEAD:main; then exit 0; fi
+          done
+          exit 1

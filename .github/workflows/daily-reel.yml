@@ -3,7 +3,8 @@ name: Reels de Campeach (diario · HyperFrames y ElevenLabs)
 on:
   schedule:
     # Iniciar producción después de las 11:00 AST, sin mantener un runner esperando.
-    - cron: "10 15 * * *"
+    # Reintentos con el mismo control diario si GitHub se retrasa.
+    - cron: "10 1,15,18,21,23 * * *"
   workflow_dispatch:
     inputs:
       camp:
@@ -57,9 +58,9 @@ jobs:
           now = datetime.now(timezone.utc)
           day = reel_publication_day(now)
           history = json.loads(Path("automation/reel-history.json").read_text(encoding="utf-8"))
-          if not reel_slot_is_open(now, os.environ["GITHUB_EVENT_NAME"]):
-              # Fail visibly so an unexpected early trigger cannot look like publication.
-              raise RuntimeError("El horario de publicación aún no abre en Santo Domingo")
+          eligible = reel_slot_is_open(now, os.environ["GITHUB_EVENT_NAME"])
+          if not eligible:
+              print("::notice::Fuera de horario en Santo Domingo; se omite este intento sin publicar.")
           already_published = any(
               item.get("idempotencyKey") == f"reel:{day}" and item.get("instagramMediaId")
               for item in history
@@ -67,7 +68,7 @@ jobs:
           print(f"Fecha local: {day}; reel ya publicado: {already_published}")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               print(f"day={day}", file=output)
-              print(f"produce={'false' if already_published else 'true'}", file=output)
+              print(f"produce={'true' if eligible and not already_published else 'false'}", file=output)
           PY
       - uses: actions/setup-python@v6
         if: steps.slot.outputs.produce == 'true'

@@ -106,9 +106,7 @@ def main():
         raise RuntimeError(f"Se requieren seis fotos válidas para {camp}")
     entry = {"date": stamp, "campId": camp, "files": [item["id"] for item in used], "outputs": outputs,
              "caption": plan["caption"], "contentAngle": plan["contentAngle"], "strategyVersion": plan["strategyVersion"]}
-    if not any(item.get("date") == stamp for item in history):
-        history.append(entry)
-    write_json(HISTORY, history)
+    # The workflow records the entry only after Instagram returns a media ID.
     write_json(WORK / "carousel-result.json", entry)
 
 if __name__ == "__main__":
