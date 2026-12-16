@@ -2660,5 +2660,49 @@
     "idempotencyKey": "reel:2026-12-15",
     "videoUrl": "https://raw.githubusercontent.com/Campeach-RD/Campeach/0930f48695910cbd7820394002892408530576c8/public/reels/2026-12-15-el-valle.mp4",
     "instagramMediaId": "18187391236425873"
+  },
+  {
+    "date": "2026-12-16T22:50:28.673152+00:00",
+    "publicationDate": "2026-12-16",
+    "campId": "ocoa",
+    "campName": "Ocoa",
+    "files": [
+      "1Ovez84s11m0I9LVK4OYdnU2sIE0K39Gw",
+      "1PjwfocFab81CoF3oJHnSLdsE8CBtFkA_",
+      "1NrgTLXu8K8-L0JHLEFpm8GYtDGiST1aP",
+      "1M1j8cOBhW6CoYvwLP40_N0JVMhz9dpQh"
+    ],
+    "fileNames": [
+      "20250119_124140.mp4",
+      "20250119_123854.mp4",
+      "20250119_124740.mp4",
+      "20250119_134850.mp4"
+    ],
+    "duration": 32.0,
+    "voiceoverStyle": "campeach-travel-editorial-v3",
+    "contentAngle": "access",
+    "strategyVersion": "2026-10-31-clear-cards",
+    "voiceProfile": "elevenlabs-spanish-storytelling",
+    "voiceoverText": "Hoy ponemos el mapa sobre Ocoa. Un dato para elegir: No requiere vehiculo 4x4. Anota la tarifa de referencia: Desde ochocientos pesos dominicanos por noche. Suma esto a tu comparación: No cuenta con restaurante. Consulta las condiciones, la disponibilidad y el precio final. ¿Te interesa este destino? Escribe INFO en comentarios y te enviamos su ficha.",
+    "voiceoverVariants": {
+      "opening": 2,
+      "detail": 2,
+      "price": 2,
+      "extra": 2,
+      "conditions": 2,
+      "closing": 2
+    },
+    "voiceoverScriptVersion": "2026-12-05-varied-storytelling",
+    "voiceoverFingerprint": "e68594366721f45a778e3ba3bd0d86dc09f9148acac345e278738e619171a9a2",
+    "voiceoverFingerprints": [
+      "e68594366721f45a778e3ba3bd0d86dc09f9148acac345e278738e619171a9a2",
+      "0a2074883ea9829455b3c433ef122ead5cc533d0960340990667f33584c13a49"
+    ],
+    "output": "public/reels/2026-12-16-ocoa.mp4",
+    "caption": "🏕️ Antes de salir hacia Ocoa\n📍 Rancho Arriba, San Jose de Ocoa\n💰 Desde RD$800 por noche\n\n• No requiere vehiculo 4x4\n• Balneario con rio y cascada\n\nTarifa final, condiciones y disponibilidad por confirmar.\nComenta INFO y te enviamos la ficha de este campamento por DM.\n\n#CampeachRD #CampingRD #RepublicaDominicana\n\nMúsica: Carefree — Kevin MacLeod (incompetech.com). CC BY 4.0: https://creativecommons.org/licenses/by/4.0/ . Fragmento mezclado bajo narración.",
+    "pdfUrl": "https://drive.google.com/file/d/1rDd2S1WGlxMxShxhtFfUvlVcPwczbE0q/preview",
+    "idempotencyKey": "reel:2026-12-16",
+    "videoUrl": "https://raw.githubusercontent.com/Campeach-RD/Campeach/89b0aa8feeaa49a19cb80db1f221e830a3d78538/public/reels/2026-12-16-ocoa.mp4",
+    "instagramMediaId": "17975441450960039"
   }
 ]
