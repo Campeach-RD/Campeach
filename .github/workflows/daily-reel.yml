@@ -129,17 +129,29 @@ jobs:
           git config user.name "Campeach Automation"
           git config user.email "campingsrd@gmail.com"
           output=$(python -c 'import json; print(json.load(open("automation/work/result.json", encoding="utf-8"))["output"])')
-          git pull --rebase origin main
+          sync_main() {
+            local delay
+            for delay in 0 4 12 24; do
+              sleep "$delay"
+              if git pull --rebase origin main; then return 0; fi
+              # A real conflict must be resolved safely, not retried blindly.
+              if [[ -d "$(git rev-parse --git-path rebase-merge)" || -d "$(git rev-parse --git-path rebase-apply)" ]]; then
+                return 1
+              fi
+            done
+            return 1
+          }
+          sync_main
           git add -- "$output"
           if ! git diff --cached --quiet; then
             git commit -m "Prepara MP4 del Reel ($PUBLICATION_DAY)"
-            for attempt in 1 2 3; do
-              if git push origin HEAD:main; then break; fi
-              if [[ "$attempt" == 3 ]]; then exit 1; fi
-              git pull --rebase origin main
+            pushed=false
+            for delay in 0 4 12 24; do
+              sleep "$delay"
+              if git push origin HEAD:main; then pushed=true; break; fi
+              sync_main || exit 1
             done
-          else
-            git pull --rebase origin main
+            [[ "$pushed" == true ]]
           fi
           revision=$(git rev-parse HEAD)
           url="https://raw.githubusercontent.com/Campeach-RD/Campeach/${revision}/${output}"
@@ -150,7 +162,7 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in $(seq 1 12); do
-            code=$(curl -sSLI -o /dev/null -w '%{http_code}' '${{ steps.asset.outputs.url }}')
+            code=$(curl --connect-timeout 8 --max-time 15 -sSLI -o /dev/null -w '%{http_code}' '${{ steps.asset.outputs.url }}') || code=000
             if [[ "$code" == 200 ]]; then exit 0; fi
             sleep 5
           done
