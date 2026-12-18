@@ -4,6 +4,8 @@ on:
   schedule:
     # GitHub puede demorar el inicio. Arrancamos antes y esperamos hasta las 4:00 p. m. AST para publicar.
     - cron: "30 19,21 * * *"
+    # Intentos adicionales dentro de la misma fecha de publicación del Worker.
+    - cron: "17 20,22 * * *"
     - cron: "05 23 * * *"
   workflow_dispatch:
     inputs:
