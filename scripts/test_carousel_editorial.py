@@ -70,7 +70,6 @@ class Tests(unittest.TestCase):
         self.assertEqual(tuple(label for _,label in p['icons']), ('Baños', 'Fogón', 'Río'))
         self.assertTrue(all(icon_id is None for icon_id,_ in p['icons']))
         self.assertIn('Lleva tus alimentos',p['caption'])
-        self.assertNotIn('RD unittest.main()
-,p['caption'])
+        self.assertNotIn('RD$',p['caption'])
 
 if __name__=='__main__': unittest.main()
