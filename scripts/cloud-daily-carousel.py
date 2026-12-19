@@ -1,6 +1,9 @@
 import argparse
 import json
 import os
+import re
+import requests
+from urllib3.exceptions import HTTPError
 from io import BytesIO
 import unicodedata
 
@@ -10,7 +13,7 @@ from carousel_editorial import render_slide, exact_crop, editorial
 
 from google.auth.transport.requests import AuthorizedSession
 from google.oauth2 import service_account
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, UnidentifiedImageError
 
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / "automation" / "work"
@@ -70,12 +73,34 @@ def list_images(client, root_folder):
             elif item["mimeType"] == folder_type and depth < 2:
                 queue.append((item["id"], depth + 1))
 
-def generate(client, camps, history, catalog, stamp):
+def public_ficha_available(url):
+    # Test without the scheduler's Drive credentials. A sign-in/error page can return 200.
+    if not isinstance(url, str):
+        return False
+    match = re.fullmatch(r"https://drive\.google\.com/file/d/([A-Za-z0-9_-]+)/(?:preview|view)", url)
+    if not match:
+        return False
+    try:
+        with requests.get(
+            "https://drive.google.com/uc",
+            params={"export": "download", "id": match[1]},
+            headers={"Range": "bytes=0-4"},
+            timeout=(4, 10),
+            stream=True,
+        ) as response:
+            return response.status_code in (200, 206) and response.raw.read(5, decode_content=True) == b"%PDF-"
+    except (requests.RequestException, OSError, HTTPError):
+        return False
+
+def generate(client, camps, history, catalog, stamp, *, ficha_available=public_ficha_available):
     if any(r.get("date") == stamp and r.get("instagramMediaId") for r in history):
         raise ValueError(f"Ya hay un carrusel registrado para {stamp}")
     for camp in camps:
         data = next((c for c in catalog["camps"] if c["id"].replace("ñ", "n") == camp), None)
         if not data:
+            continue
+        if not ficha_available(data.get("pdfUrl")):
+            print(f"{camp}: ficha pública no verificable; se omite el carrusel con INFO")
             continue
         recently_used = {f for r in history[-20:] if r.get("campId") == camp for f in r.get("files", [])}
         found = list({i["id"]: i for i in list_images(client, FOLDERS[camp])}.values())
@@ -105,7 +130,7 @@ def generate(client, camps, history, catalog, stamp):
             outputs.append(path.relative_to(ROOT).as_posix())
         return {"date": stamp, "campId": camp, "files": [i for i, _ in assets], "outputs": outputs,
                 "caption": plan["caption"], "contentAngle": "experience", "strategyVersion": "2026-12-18-photo-editorial"}
-    raise RuntimeError("Ningún destino tiene 4 fotos originales nuevas con tamaño suficiente")
+    raise RuntimeError("Ningún destino tiene ficha pública verificable y 4 originales nuevos de calidad")
 
 def main():
     parser = argparse.ArgumentParser()
@@ -126,4 +151,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+
 
