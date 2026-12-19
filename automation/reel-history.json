@@ -2792,5 +2792,49 @@
     "idempotencyKey": "reel:2026-12-18",
     "videoUrl": "https://raw.githubusercontent.com/Campeach-RD/Campeach/9b0c2966f33892c821ce3a92503550488603d94a/public/reels/2026-12-18-ocoa.mp4",
     "instagramMediaId": "18087560819721825"
+  },
+  {
+    "date": "2026-12-19T19:24:10.453700+00:00",
+    "publicationDate": "2026-12-19",
+    "campId": "villa-altagracia",
+    "campName": "Villa Altagracia",
+    "files": [
+      "1ZJVbyqPBmOUfgfZUybC7oKjXDwCkDmYL",
+      "1YbaFVDl4OdcSG5DhxbsC_Fvj2596nLOK",
+      "1YD_XONuAD-APgv0xL6YBZ2tVm5zpnW-W",
+      "1En3yC1te2Gq98Mv4atxWnnEhy4bIe1Yi"
+    ],
+    "fileNames": [
+      "20240324_113320.mp4",
+      "IMG_3218.MOV",
+      "20240713_161352.mp4",
+      "IMG_1829.MOV"
+    ],
+    "duration": 32.0,
+    "voiceoverStyle": "campeach-travel-editorial-v3",
+    "contentAngle": "checklist",
+    "strategyVersion": "2026-10-31-clear-cards",
+    "voiceProfile": "elevenlabs-spanish-storytelling",
+    "voiceoverText": "Antes de empacar, conoce el campamento de Villa Altagracia. Ten presente este detalle: No requiere vehiculo 4x4. La referencia para organizar tus gastos: Desde setecientos cincuenta pesos dominicanos por noche. Y para completar la idea: Salto de los Indios a 20 minutos. Revisa el precio final, la disponibilidad y las condiciones de reserva. ¿Quieres organizar la visita? Deja INFO y recibe los detalles por mensaje.",
+    "voiceoverVariants": {
+      "opening": 5,
+      "detail": 5,
+      "price": 5,
+      "extra": 5,
+      "conditions": 5,
+      "closing": 5
+    },
+    "voiceoverScriptVersion": "2026-12-05-varied-storytelling",
+    "voiceoverFingerprint": "296e21caf571bef065d082b6466ab0930f670965038b5bc0fc7a67a9a7e3ab6b",
+    "voiceoverFingerprints": [
+      "296e21caf571bef065d082b6466ab0930f670965038b5bc0fc7a67a9a7e3ab6b",
+      "ce0c434987130061a6335d6ec7c868a350a7ddad9c5b45f195c17d8e55a8c0d0"
+    ],
+    "output": "public/reels/2026-12-19-villa-altagracia.mp4",
+    "caption": "🏕️ ¿Listo para acampar en Villa Altagracia?\n📍 Los Arroyones, Villa Altagracia\n💰 Desde RD$750 por noche\n\n• Camping y cabana ecologica\n• Balneario con rio, cascada y piscina\n\nTarifa final, condiciones y disponibilidad por confirmar.\nComenta INFO y te enviamos la ficha de este campamento por DM.\n\n#CampeachRD #CampingRD #RepublicaDominicana\n\nMúsica: Carefree — Kevin MacLeod (incompetech.com). CC BY 4.0: https://creativecommons.org/licenses/by/4.0/ . Fragmento mezclado bajo narración.",
+    "pdfUrl": "https://drive.google.com/file/d/19DeWI8XrFFfgr_AP7XK5iQVoFi2gilOn/preview",
+    "idempotencyKey": "reel:2026-12-19",
+    "videoUrl": "https://raw.githubusercontent.com/Campeach-RD/Campeach/fdf6b00130ecb6f8cdb208859ad62cb22844f1e5/public/reels/2026-12-19-villa-altagracia.mp4",
+    "instagramMediaId": "18001359249107612"
   }
 ]
