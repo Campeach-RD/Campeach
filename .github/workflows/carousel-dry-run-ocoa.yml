@@ -1,0 +1,52 @@
+name: Validación aislada de carrusel Ocoa
+on:
+  push:
+    branches: ["validation/ocoa-carousel-d19"]
+permissions:
+  contents: read
+jobs:
+  preparar-sin-publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          path: baseline
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-liberation
+          python -m pip install -r automation/requirements.txt
+      - name: Probar reglas del diseño
+        run: python -m unittest discover -s scripts -p test_carousel_editorial.py
+      - name: Renderizar cuatro originales con Drive del publicador
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$GOOGLE_SERVICE_ACCOUNT_JSON" ]]; then echo 'Credencial no disponible en este contexto'; exit 2; fi
+          cp baseline/automation/carousel-history.json automation/carousel-history.json
+          python scripts/cloud-daily-carousel.py --camp ocoa
+          python - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          from PIL import Image
+          r = json.loads(Path('automation/work/carousel-result.json').read_text())
+          assert r['campId'] == 'ocoa'
+          assert len(set(r['files'])) == len(r['outputs']) == 4
+          assert 'baños compartidos y fogón' in r['caption'] and 'Comenta INFO' in r['caption']
+          assert 'RD$' not in r['caption']
+          for p in map(Path,r['outputs']):
+              with Image.open(p) as im:
+                  im.load()
+                  assert im.size == (1080,1350) and im.format == 'JPEG'
+          print('Ocoa: cuatro originales distintos, 1080 × 1350, caption específico, INFO, sin publicar.')
+          PY
