@@ -1895,5 +1895,29 @@
     "contentAngle": "checklist",
     "strategyVersion": "2026-10-31-clear-cards",
     "instagramMediaId": "18083384285735310"
+  },
+  {
+    "date": "2026-12-19",
+    "campId": "santiago",
+    "files": [
+      "1Za5GxCBvQZlyUAVC-L-oKAOhiWcRzcWV",
+      "1JFsakDe4C7ZPwZCiBWLQsOQH37O07Ean",
+      "1cRSj1_lgFh8UrEuqfqf2TQupB4BesWKQ",
+      "1uRa7d_ILJ5nj8xlg5k90maI_wGdslewJ",
+      "1Jh00I5PQhIa1Ou31uMkDdVi_1KumYNhi",
+      "1PM2NZ0nJBgiWfF6mgwfpp6Hfe13-Q3cL"
+    ],
+    "outputs": [
+      "public/carousels/2026-12-19-santiago-01.jpg",
+      "public/carousels/2026-12-19-santiago-02.jpg",
+      "public/carousels/2026-12-19-santiago-03.jpg",
+      "public/carousels/2026-12-19-santiago-04.jpg",
+      "public/carousels/2026-12-19-santiago-05.jpg",
+      "public/carousels/2026-12-19-santiago-06.jpg"
+    ],
+    "caption": "🏕️ Cómo llegar a tu camping en Santiago\n📍 Santiago\n💰 Desde RD$900 por noche\n\n• No requiere vehiculo 4x4\n• Cuenta con comida/restaurante\n\nTarifa final, condiciones y disponibilidad por confirmar.\nComenta INFO y te enviamos la ficha de este campamento por DM.\n\n#CampeachRD #CampingRD #RepublicaDominicana",
+    "contentAngle": "access",
+    "strategyVersion": "2026-10-31-clear-cards",
+    "instagramMediaId": "18108106328562126"
   }
 ]
