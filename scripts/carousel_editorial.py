@@ -10,6 +10,7 @@ INK, CREAM, MINT = '#11332c', '#f4f1e8', '#c7f6df'
 KNOWN = {
     'monsenor': ('Frente a la Presa de Rincón', ((0, 'Camping'), (1, 'Kayak'), (2, 'Presa'))),
     'villa-altagracia': ('Una escapada junto al río', ()),
+    'ocoa': ('Entre río y fogón', ((None, 'Baños'), (None, 'Fogón'), (None, 'Río'))),
 }
 CTA = 'Comenta INFO y te enviamos la ficha por DM.'
 
@@ -21,8 +22,9 @@ def exact_crop(photo):
 
 def editorial(camp, name, location):
     hook, icons = KNOWN.get(camp, ('Un plan para acampar', ()))
+    detail = ('Hay baños compartidos y fogón. Lleva tus alimentos y lo necesario para cocinar. ' if camp == 'ocoa' else '')
     return dict(name=name, location=location, hook=hook, icons=icons,
-                caption=f'🏕️ {hook}: {name}.\n📍 {location}\n\nGuarda la idea para tu próxima escapada. '
+                caption=f'🏕️ {hook}: {name}.\n📍 {location}\n\n{detail}Guarda la idea para tu próxima escapada. '
                         f'{CTA}\n\n#CampeachRD #CampingRD #RepublicaDominicana')
 
 @lru_cache
@@ -79,6 +81,10 @@ def render_slide(image, plan, i):
         if plan['icons']:
             for j, (icon_id, label) in enumerate(plan['icons']):
                 x = 232 + 308*j
+                if icon_id is None:
+                    d.rounded_rectangle((x-115, 1129, x+115, 1201), radius=34, outline=MINT, width=3)
+                    d.text((x, 1165), label, fill=CREAM, font=font(30), anchor='mm')
+                    continue
                 icon = icons()[icon_id]
                 result.alpha_composite(icon, (x - icon.width//2, 1125))
                 d.text((x, 1223), label, fill=CREAM, font=font(34), anchor='mm')
