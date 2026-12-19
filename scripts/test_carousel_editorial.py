@@ -3,7 +3,7 @@ import unittest
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from PIL import Image
 from carousel_editorial import exact_crop, editorial, render_slide
 
@@ -46,7 +46,7 @@ class Tests(unittest.TestCase):
         drive=Drive()
         with TemporaryDirectory() as folder, patch.object(pipeline,'ROOT',Path(folder)), patch.object(pipeline,'OUTPUT',Path(folder)/'public'):
             result=pipeline.generate(drive,['ocoa','monsenor'],[{'campId':'monsenor','files':['old']}],
-                {'camps':[{'id':'ocoa','name':'Ocoa','location':'Ocoa'},{'id':'monseñor','name':'Monseñor','location':'Bonao'}]}, '2026-12-18')
+                {'camps':[{'id':'ocoa','name':'Ocoa','location':'Ocoa','pdfUrl':'unavailable'},{'id':'monseñor','name':'Monseñor','location':'Bonao','pdfUrl':'verified'}]}, '2026-12-18', ficha_available=lambda url: url == 'verified')
             self.assertEqual(result['campId'],'monsenor')
             self.assertEqual(result['files'],['a','b','c','d'])
             self.assertNotIn('X',drive.read)
@@ -56,6 +56,33 @@ class Tests(unittest.TestCase):
             self.assertNotIn('RD$',result['caption'])
             for path in result['outputs']:
                 with Image.open(Path(folder)/path) as img: self.assertEqual(img.size,(1080,1350))
+    def test_no_ficha_no_render(self):
+        drive = Drive()
+        with self.assertRaisesRegex(RuntimeError, 'ficha pública'):
+            pipeline.generate(drive, ['monsenor'], [],
+                {'camps': [{'id':'monseñor', 'name':'Monseñor', 'location':'Bonao'}]},
+                '2026-12-19', ficha_available=lambda url: False)
+        self.assertEqual(drive.read, [])
+
+    def test_anonymous_pdf_probe(self):
+        url = 'https://drive.google.com/file/d/test-file/preview'
+        with patch.object(pipeline.requests, 'get') as get:
+            response = MagicMock()
+            get.return_value.__enter__.return_value = response
+            response.status_code = 200
+            response.raw.read.return_value = b'<html'
+            self.assertFalse(pipeline.public_ficha_available(url))
+            response.status_code = 206
+            response.raw.read.return_value = b'%PDF-'
+            self.assertTrue(pipeline.public_ficha_available(url))
+            response.status_code = 404
+            self.assertFalse(pipeline.public_ficha_available(url))
+            get.side_effect = pipeline.requests.Timeout
+            self.assertFalse(pipeline.public_ficha_available(url))
+            get.reset_mock()
+            self.assertFalse(pipeline.public_ficha_available('https://example.com/test'))
+            get.assert_not_called()
+
     def test_duplicate_and_relocation(self):
         with self.assertRaises(ValueError):
             pipeline.generate(None,[],[{'date':'2026-12-18','instagramMediaId':'1'}],None,'2026-12-18')
@@ -73,3 +100,4 @@ class Tests(unittest.TestCase):
         self.assertNotIn('RD$',p['caption'])
 
 if __name__=='__main__': unittest.main()
+
