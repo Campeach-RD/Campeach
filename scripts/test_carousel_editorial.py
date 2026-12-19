@@ -61,8 +61,16 @@ class Tests(unittest.TestCase):
             pipeline.generate(None,[],[{'date':'2026-12-18','instagramMediaId':'1'}],None,'2026-12-18')
         self.assertNotIn('jarabacoa',pipeline.PRIORITY)
     def test_unverified_features_omitted(self):
-        p=editorial('ocoa','Ocoa','Rancho Arriba')
+        p=editorial('bonao','Bonao','Bejuco Aplastado')
         self.assertEqual(p['icons'],())
         self.assertNotIn('restaurante',p['caption'])
+
+    def test_ocoa_uses_specific_sourced_details(self):
+        p=editorial('ocoa','Ocoa','Rancho Arriba')
+        self.assertEqual(tuple(label for _,label in p['icons']), ('Baños', 'Fogón', 'Río'))
+        self.assertTrue(all(icon_id is None for icon_id,_ in p['icons']))
+        self.assertIn('Lleva tus alimentos',p['caption'])
+        self.assertNotIn('RD unittest.main()
+,p['caption'])
 
 if __name__=='__main__': unittest.main()
