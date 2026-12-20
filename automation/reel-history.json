@@ -2836,5 +2836,49 @@
     "idempotencyKey": "reel:2026-12-19",
     "videoUrl": "https://raw.githubusercontent.com/Campeach-RD/Campeach/fdf6b00130ecb6f8cdb208859ad62cb22844f1e5/public/reels/2026-12-19-villa-altagracia.mp4",
     "instagramMediaId": "18001359249107612"
+  },
+  {
+    "date": "2026-12-20T19:29:22.042821+00:00",
+    "publicationDate": "2026-12-20",
+    "campId": "monsenor",
+    "campName": "Monseñor",
+    "files": [
+      "1S7v7PuQgsLCHyNpdaDLfPNq2B2qshqSm",
+      "1URhaWV6O-txaWIpyOsGvT0pms4I2ZfLY",
+      "1RjnkEyOL9KV7YxP5R5PCLGj43VcdPsKL",
+      "1Th8ZV1dPKXbnsJ7BIpvVVEtnAYNhYony"
+    ],
+    "fileNames": [
+      "20250316_100817.mp4",
+      "20250316_091536.mp4",
+      "20250316_092835.mp4",
+      "20250316_092107.mp4"
+    ],
+    "duration": 32.0,
+    "voiceoverStyle": "campeach-travel-editorial-v3",
+    "contentAngle": "access",
+    "strategyVersion": "2026-10-31-clear-cards",
+    "voiceProfile": "elevenlabs-spanish-storytelling",
+    "voiceoverText": "¿Por dónde empezar a planear una noche en Monseñor? El punto de partida es este: No requiere vehiculo 4x4. Como punto de partida para cotizar: Desde mil pesos dominicanos por noche. No pases por alto: Cocina y horno de leña. Para reservar, confirma las condiciones, la tarifa final y la disponibilidad. Pide la ficha comentando INFO; te la enviamos por mensaje directo.",
+    "voiceoverVariants": {
+      "opening": 6,
+      "detail": 6,
+      "price": 6,
+      "extra": 6,
+      "conditions": 6,
+      "closing": 6
+    },
+    "voiceoverScriptVersion": "2026-12-05-varied-storytelling",
+    "voiceoverFingerprint": "6e08a69ed98c42615d1ce5c2bf1baaee498260430068371cc8aaa3ef9bb28b5e",
+    "voiceoverFingerprints": [
+      "6e08a69ed98c42615d1ce5c2bf1baaee498260430068371cc8aaa3ef9bb28b5e",
+      "9df5301250553311616fc231babf623fd5f67d3a13a8988b5d67c1a0b174d028"
+    ],
+    "output": "public/reels/2026-12-20-monsenor.mp4",
+    "caption": "🏕️ Cómo llegar a tu camping en Monseñor\n📍 Cañabón, Bonao\n💰 Desde RD$1,000 por noche\n\n• No requiere vehiculo 4x4\n• Balneario tipo presa\n\nTarifa final, condiciones y disponibilidad por confirmar.\nComenta INFO y te enviamos la ficha de este campamento por DM.\n\n#CampeachRD #CampingRD #RepublicaDominicana\n\nMúsica: Carefree — Kevin MacLeod (incompetech.com). CC BY 4.0: https://creativecommons.org/licenses/by/4.0/ . Fragmento mezclado bajo narración.",
+    "pdfUrl": "https://drive.google.com/file/d/1chaVkGfTeZxd7UMigCdEQcPEWixvJNG-/preview",
+    "idempotencyKey": "reel:2026-12-20",
+    "videoUrl": "https://raw.githubusercontent.com/Campeach-RD/Campeach/9c84c7fe04de81a3f575aa0136f524b2017f22e0/public/reels/2026-12-20-monsenor.mp4",
+    "instagramMediaId": "18100661267689675"
   }
 ]
