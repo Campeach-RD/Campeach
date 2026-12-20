@@ -9,6 +9,7 @@ import unicodedata
 
 from pathlib import Path
 from content_strategy import camp_order, local_day
+from content_receipts import already_published, order_new_destinations, read_receipts
 from carousel_editorial import render_slide, exact_crop, editorial
 
 from google.auth.transport.requests import AuthorizedSession
@@ -141,11 +142,13 @@ def main():
     history = read_json(HISTORY, [])
     catalog = read_json(ROOT / "worker/catalog.generated.json", {})
     day = local_day()
-    order = [args.camp] if args.camp else camp_order(PRIORITY, history, day)
-    if not args.camp:
-        # Prefer the least recently featured destination; keep the rotation for ties.
-        seen = {r.get("campId"): r.get("date", "") for r in history}
-        order = sorted(order, key=lambda camp: seen.get(camp, ""))
+    receipts = read_receipts(ROOT)
+    if already_published(receipts, "carousel", day):
+        raise ValueError(f"Ya hay un carrusel confirmado para {day}")
+    order = [args.camp] if args.camp else order_new_destinations(
+        camp_order(PRIORITY, history, day), receipts, day)
+    if not order:
+        raise RuntimeError("No hay destinos sin publicación hoy ni ayer")
     result = generate(session(), order, history, catalog, day.isoformat())
     write_json(WORK / "carousel-result.json", result)
 
