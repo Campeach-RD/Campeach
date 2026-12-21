@@ -10,7 +10,7 @@ import unicodedata
 from pathlib import Path
 from content_strategy import camp_order, local_day
 from content_receipts import already_published, order_new_destinations, read_receipts
-from carousel_editorial import render_slide, exact_crop, editorial
+from carousel_editorial import render_slide, exact_crop, editorial, KNOWN
 
 from google.auth.transport.requests import AuthorizedSession
 from google.oauth2 import service_account
@@ -97,6 +97,9 @@ def generate(client, camps, history, catalog, stamp, *, ficha_available=public_f
     if any(r.get("date") == stamp and r.get("instagramMediaId") for r in history):
         raise ValueError(f"Ya hay un carrusel registrado para {stamp}")
     for camp in camps:
+        if camp not in KNOWN:
+            print(f"{camp}: falta portada y caption con datos verificados; se omite")
+            continue
         data = next((c for c in catalog["camps"] if c["id"].replace("ñ", "n") == camp), None)
         if not data:
             continue
