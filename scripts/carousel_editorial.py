@@ -9,7 +9,8 @@ INK, CREAM, MINT = '#11332c', '#f4f1e8', '#c7f6df'
 # Only specific, sourced features; no inference from generic catalogue tags.
 KNOWN = {
     'monsenor': ('Frente a la Presa de Rincón', ((0, 'Camping'), (1, 'Kayak'), (2, 'Presa'))),
-    'villa-altagracia': ('Una escapada junto al río', ()),
+    'villa-altagracia': ('Una escapada junto al río', ((0, 'Camping'), (None, 'Cabaña'), (None, 'Piscina'))),
+    'el-valle': ('Acampa frente al mar', ((0, 'Camping'), (None, 'Baños'), (None, 'Restaurante'))),
     'ocoa': ('Entre río y fogón', ((None, 'Baños'), (None, 'Fogón'), (None, 'Río'))),
 }
 CTA = 'Comenta INFO y te enviamos la ficha por DM.'
@@ -22,7 +23,17 @@ def exact_crop(photo):
 
 def editorial(camp, name, location):
     hook, icons = KNOWN.get(camp, ('Un plan para acampar', ()))
-    detail = ('Hay baños compartidos y fogón. Lleva tus alimentos y lo necesario para cocinar. ' if camp == 'ocoa' else '')
+    detail = {
+        'monsenor': 'Acampa frente a la Presa de Rincón en Cañabón, Bonao. Consulta las opciones de kayak y confirma condiciones antes de viajar. ',
+        'villa-altagracia': 'Elige entre acampar o alojarte en una cabaña. La piscina se alimenta del río; lleva tus alimentos. Confirma disponibilidad y condiciones antes de viajar. ',
+        'ocoa': 'Hay baños compartidos y fogón. Lleva tus alimentos y lo necesario para cocinar. ',
+        'el-valle': ('Acampa frente a la playa. Hay baños y duchas, y restaurante con costo adicional. '
+                     'Si reservas una carpa instalada, lleva tus sábanas, almohadas y toallas. '
+                     'Confirma condiciones, disponibilidad y tarifa final con Campeach antes de viajar. '),
+    }.get(camp, '')
+    if camp == 'el-valle':
+        name, location = 'Playa El Valle', 'El Valle, Samaná'
+
     return dict(name=name, location=location, hook=hook, icons=icons,
                 caption=f'🏕️ {hook}: {name}.\n📍 {location}\n\n{detail}Guarda la idea para tu próxima escapada. '
                         f'{CTA}\n\n#CampeachRD #CampingRD #RepublicaDominicana')
@@ -99,3 +110,4 @@ def render_slide(image, plan, i):
     fitted(d, (68, 1140), plan['name'] if i != 4 else '¿Con quién te vas?', 62, INK, True)
     fitted(d, (68, 1240), CTA if i == 4 else plan['location'], 34, INK)
     return result
+
