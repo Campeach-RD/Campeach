@@ -92,6 +92,14 @@ class Tests(unittest.TestCase):
         self.assertEqual(p['icons'],())
         self.assertNotIn('restaurante',p['caption'])
 
+    def test_valle_uses_specific_sourced_details(self):
+        p=editorial('el-valle','El Valle, Samana','El Valle, Samana')
+        self.assertEqual(p['name'], 'Playa El Valle')
+        self.assertEqual(tuple(label for _,label in p['icons']), ('Camping', 'Baños', 'Restaurante'))
+        self.assertIn('restaurante con costo adicional',p['caption'])
+        self.assertIn('tarifa final',p['caption'])
+        self.assertNotIn('RD$',p['caption'])
+
     def test_ocoa_uses_specific_sourced_details(self):
         p=editorial('ocoa','Ocoa','Rancho Arriba')
         self.assertEqual(tuple(label for _,label in p['icons']), ('Baños', 'Fogón', 'Río'))
