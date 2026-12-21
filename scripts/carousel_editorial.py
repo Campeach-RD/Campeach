@@ -10,6 +10,7 @@ INK, CREAM, MINT = '#11332c', '#f4f1e8', '#c7f6df'
 KNOWN = {
     'monsenor': ('Frente a la Presa de Rincón', ((0, 'Camping'), (1, 'Kayak'), (2, 'Presa'))),
     'villa-altagracia': ('Una escapada junto al río', ((0, 'Camping'), (None, 'Cabaña'), (None, 'Piscina'))),
+    'santiago': ('Una noche frente a la presa', ((0, 'Camping'), (None, 'Piscina'), (None, 'Glamping'))),
     'el-valle': ('Acampa frente al mar', ((0, 'Camping'), (None, 'Baños'), (None, 'Restaurante'))),
     'ocoa': ('Entre río y fogón', ((None, 'Baños'), (None, 'Fogón'), (None, 'Río'))),
 }
@@ -26,11 +27,16 @@ def editorial(camp, name, location):
     detail = {
         'monsenor': 'Acampa frente a la Presa de Rincón en Cañabón, Bonao. Consulta las opciones de kayak y confirma condiciones antes de viajar. ',
         'villa-altagracia': 'Elige entre acampar o alojarte en una cabaña. La piscina se alimenta del río; lleva tus alimentos. Confirma disponibilidad y condiciones antes de viajar. ',
+        'santiago': ('En la Presa de Taveras hay piscina panorámica, hamacas y baños compartidos para camping. '
+                     'También hay opciones de glamping y restaurante con costo adicional. '
+                     'Confirma modalidad, tarifa final y disponibilidad con Campeach antes de viajar. '),
         'ocoa': 'Hay baños compartidos y fogón. Lleva tus alimentos y lo necesario para cocinar. ',
         'el-valle': ('Acampa frente a la playa. Hay baños y duchas, y restaurante con costo adicional. '
                      'Si reservas una carpa instalada, lleva tus sábanas, almohadas y toallas. '
                      'Confirma condiciones, disponibilidad y tarifa final con Campeach antes de viajar. '),
     }.get(camp, '')
+    if camp == 'santiago':
+        name, location = 'Santiago', 'Presa de Taveras, Santiago'
     if camp == 'el-valle':
         name, location = 'Playa El Valle', 'El Valle, Samaná'
 
