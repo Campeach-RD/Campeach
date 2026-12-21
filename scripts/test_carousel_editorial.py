@@ -92,6 +92,42 @@ class Tests(unittest.TestCase):
         self.assertEqual(p['icons'],())
         self.assertNotIn('restaurante',p['caption'])
 
+    def test_santiago_specific_and_no_price(self):
+        p=editorial('santiago','Santiago','Santiago')
+        self.assertIn('Presa de Taveras',p['caption'])
+        self.assertIn('piscina panorámica',p['caption'])
+        self.assertEqual(tuple(label for _,label in p['icons']), ('Camping','Piscina','Glamping'))
+        self.assertNotIn('RD$',p['caption'])
+        self.assertEqual(len(set(pipeline.PREFERRED_PHOTOS['santiago'])),4)
+
+    def test_santiago_rejects_social_exports_and_prefers_curated_originals(self):
+        ids = pipeline.PREFERRED_PHOTOS['santiago']
+        class SantiagoDrive:
+            def __init__(self): self.read=[]
+            def get(self,url,params,timeout):
+                if params.get('q'):
+                    root=params['q'].split("'")[1]
+                    if root == pipeline.FOLDERS['santiago']:
+                        return Response([item('S','Fotos','application/vnd.google-apps.folder')])
+                    if root == 'S':
+                        return Response([item('social','aaa-social.jpg'), item('not-curated','P000001.JPG')]
+                            + [item(id_,f'P1050{n}.JPG') for n,id_ in enumerate(reversed(ids))])
+                    return Response([])
+                id_=url.split('/')[-1].split('?')[0]
+                self.read.append(id_)
+                data=BytesIO()
+                im=Image.new('RGB',(1800,2200))
+                im.getexif()[271]='Panasonic'; im.getexif()[272]='DMC-G7'
+                im.save(data,'JPEG',exif=im.getexif())
+                return Response(content=data.getvalue())
+        drive=SantiagoDrive()
+        with TemporaryDirectory() as folder, patch.object(pipeline,'ROOT',Path(folder)), patch.object(pipeline,'OUTPUT',Path(folder)/'public'):
+            result=pipeline.generate(drive,['santiago'],[],
+                {'camps':[{'id':'santiago','name':'Santiago','location':'Santiago','pdfUrl':'verified'}]},
+                '2026-12-21',ficha_available=lambda url: True)
+            self.assertEqual(result['files'],list(ids))
+            self.assertEqual(drive.read,list(ids))
+
     def test_valle_uses_specific_sourced_details(self):
         p=editorial('el-valle','El Valle, Samana','El Valle, Samana')
         self.assertEqual(p['name'], 'Playa El Valle')
