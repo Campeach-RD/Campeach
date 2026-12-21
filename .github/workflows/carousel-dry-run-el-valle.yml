@@ -1,0 +1,55 @@
+name: Validación aislada de El Valle
+on:
+  push:
+    branches: ["validation/el-valle-carousel-d21"]
+permissions:
+  contents: read
+jobs:
+  preparar-sin-publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          path: baseline
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-liberation
+          python -m pip install -r automation/requirements.txt
+      - name: Probar carrusel y rotación
+        run: |
+          python -m unittest discover -s scripts -p test_carousel_editorial.py
+          python -m unittest discover -s scripts -p test_content_receipts.py
+      - name: Renderizar originales con Drive del programador, sin publicar
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$GOOGLE_SERVICE_ACCOUNT_JSON"
+          cp baseline/automation/{carousel,reel}-history.json automation/
+          python scripts/cloud-daily-carousel.py
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from PIL import Image
+          r = json.loads(Path('automation/work/carousel-result.json').read_text())
+          assert r['campId'] == 'el-valle', r['campId']
+          assert len(set(r['files'])) == len(r['outputs']) == 4
+          assert 'restaurante con costo adicional' in r['caption'] and 'Comenta INFO' in r['caption']
+          assert 'RD$' not in r['caption']
+          for p in map(Path,r['outputs']):
+              with Image.open(p) as im:
+                  im.load()
+                  assert im.size == (1080,1350) and im.format == 'JPEG'
+          print('ORIGINALES_VALLE:', json.dumps(r['files']))
+          print('El Valle: cuatro fotos distintas 1080 × 1350, ficha pública, caption específico; preparación sin publicar.')
+          PY
