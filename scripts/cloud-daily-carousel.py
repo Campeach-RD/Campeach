@@ -21,6 +21,13 @@ WORK = ROOT / "automation" / "work"
 OUTPUT = ROOT / "public" / "carousels"
 HISTORY = ROOT / "automation" / "carousel-history.json"
 PRIORITY = ["el-valle", "ocoa", "bonao", "santiago", "villa-altagracia", "monsenor", "hato-mayor"]
+# Curated, visually inspected originals from the respective Fotos folders, not screenshots.
+PREFERRED_PHOTOS = {
+    "el-valle": ("1CfiQwED8-MSZ3lEkrye57cbPwRyBPwm-", "1MOEBWFSyOTDWWB-OPU48o5CbkFL10WXp",
+                 "1LRs7kd2hiZG1caKUNHIG-2RQbPrLAuMx", "1QHWRGMPPmNyM19gC39TKFY9N6Ve8THCp"),
+    "santiago": ("1a-dGbTms27Zb34L6rJqTod-eBaMRxNeW", "1SbCfAtCjV8XhG3RbQhiVV1Yc0HXcZD4x",
+                 "1LI7oEoYkhOgOSmQH6oIXqBDA9FyAJzyU", "1BVM77K2TC6FGxnMyUNQKKBozc0vKmqG3"),
+}
 FOLDERS = {
     "el-valle": "1MxEuhPn_xT4q5C83Wr_y38v3EJcMf6DN", "ocoa": "1ryIJvw-N6qZWXXDqMI5K4Z6_6_9B1oap",
     "bonao": "1qCeYOLNWdsNMVytow_tEBC3iiSaWktkV", "santiago": "1dNr9CiGktTvu0qGhdRgrR4tggbOS_8eg",
@@ -108,8 +115,11 @@ def generate(client, camps, history, catalog, stamp, *, ficha_available=public_f
             continue
         recently_used = {f for r in history[-20:] if r.get("campId") == camp for f in r.get("files", [])}
         found = list({i["id"]: i for i in list_images(client, FOLDERS[camp])}.values())
-        candidates = sorted((i for i in found if i["id"] not in recently_used),
-                            key=lambda i: (i["name"].casefold(), i["id"]))
+        preferred = {id_: rank for rank, id_ in enumerate(PREFERRED_PHOTOS.get(camp, ()))}
+        # Santiago also has archived third-party social exports. Use its actual camera sequence.
+        candidates = sorted((i for i in found if i["id"] not in recently_used
+                             and (camp != "santiago" or re.fullmatch(r"P[0-9]+\.JPG", i["name"], re.I))),
+                            key=lambda i: (preferred.get(i["id"], len(preferred)), i["name"].casefold(), i["id"]))
         assets = []
         for item in candidates:
             if len(assets) == 4:
@@ -119,6 +129,8 @@ def generate(client, camps, history, catalog, stamp, *, ficha_available=public_f
                                       params={"supportsAllDrives": "true"}, timeout=180)
                 response.raise_for_status()
                 with Image.open(BytesIO(response.content)) as photo:
+                    if camp == "santiago" and not (photo.getexif().get(271) and photo.getexif().get(272)):
+                        raise ValueError("No camera metadata")
                     assets.append((item["id"], exact_crop(photo)))
             except (UnidentifiedImageError, OSError, ValueError):
                 print(f"Se omite foto incompatible o pequeña: {item['id']}")
