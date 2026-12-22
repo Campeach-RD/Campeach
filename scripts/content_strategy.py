@@ -9,8 +9,17 @@ def local_day():
     return datetime.now(ZoneInfo("America/Santo_Domingo")).date()
 
 
+# Keep customer-facing PDF promises out of automated posts until the source is repaired.
+# Ocoa's configured PDF returns 404. Jarabacoa is still in relocation.
+# Explicit/manual requests are handled outside this daily selection function.
+DAILY_HOLD = {"ocoa", "jarabacoa"}
+
+
 def camp_order(priority, history, day=None):
     day = day or local_day()
+    priority = [camp for camp in priority if camp not in DAILY_HOLD]
+    if not priority:
+        raise ValueError("No hay destinos habilitados para la publicación diaria")
     # Keep proven destinations in the mix without excluding discovery.
     if day.weekday() in (0, 1, 4):
         preferred = "el-valle" if day.weekday() in (1, 4) else "ocoa"
