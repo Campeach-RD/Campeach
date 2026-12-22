@@ -1,5 +1,5 @@
 """Catalog-backed editorial plans shared by the reel and carousel pipelines."""
-from datetime import datetime
+from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 ANGLES = ("experience", "checklist", "access", "budget")
@@ -17,7 +17,8 @@ DAILY_HOLD = {"ocoa", "jarabacoa"}
 
 def camp_order(priority, history, day=None):
     day = day or local_day()
-    priority = [camp for camp in priority if camp not in DAILY_HOLD]
+    if day >= date(2026, 12, 22):
+        priority = [camp for camp in priority if camp not in DAILY_HOLD]
     if not priority:
         raise ValueError("No hay destinos habilitados para la publicación diaria")
     # Keep proven destinations in the mix without excluding discovery.
