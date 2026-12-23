@@ -46,4 +46,30 @@ class PlanTests(unittest.TestCase):
         self.assertIsNone(reserved_destination(plan,"carousel",manual,day))
         self.assertIsNone(reserved_destination(plan,"carousel",[],day+timedelta(days=1)))
 
+
+    def test_december_22_actual_duplicate_destination_regression(self):
+        # Replay receipts recorded by the actual legacy jobs in AST. Reel receipt
+        # was on main before carousel preparation, yet both chose El Valle.
+        day = date(2026, 12, 22)
+        prior = [
+            {"campId": "el-valle", "format": "carousel", "date": "2026-12-18", "instagramMediaId": "18083384285735310"},
+            {"campId": "santiago", "format": "carousel", "date": "2026-12-19", "instagramMediaId": "18108106328562126"},
+            {"campId": "villa-altagracia", "format": "carousel", "date": "2026-12-20", "instagramMediaId": "18047163479841599"},
+            {"campId": "monsenor", "format": "reel", "date": "2026-12-20T19:29:22.042821+00:00", "publicationDate": "2026-12-20", "instagramMediaId": "18100661267689675"},
+            {"campId": "ocoa", "format": "reel", "date": "2026-12-21T22:45:26.799402+00:00", "publicationDate": "2026-12-21", "instagramMediaId": "18027813134929602"},
+        ]
+        eligible = {f: ["el-valle", "santiago", "villa-altagracia", "monsenor"] for f in ("reel", "carousel")}
+        reel = {"campId": "el-valle", "format": "reel", "date": "2026-12-22T21:00:11.054762+00:00", "publicationDate": "2026-12-22", "instagramMediaId": "17961472089301918"}
+        carousel = {"campId": "el-valle", "format": "carousel", "date": "2026-12-22", "instagramMediaId": "18120196754115447"}
+        plan = allocate_plan(day, prior, eligible)
+        self.assertEqual(plan["assignments"], {"reel": "el-valle", "carousel": "santiago"})
+        self.assertEqual(reserved_destination(plan, "carousel", prior, day), "santiago")
+        self.assertEqual(reserved_destination(plan, "carousel", prior + [reel], day), "santiago")
+        self.assertIsNone(reserved_destination(plan, "reel", prior + [reel], day))
+        self.assertEqual(allocate_plan(day, prior + [reel], eligible)["assignments"], {"reel": None, "carousel": "santiago"})
+        self.assertEqual(allocate_plan(day, prior + [reel, carousel], eligible)["assignments"], {"reel": None, "carousel": None})
+        tomorrow = allocate_plan(day + timedelta(days=1), prior + [reel, carousel], eligible)
+        self.assertNotIn("el-valle", tomorrow["assignments"].values())
+        self.assertEqual(len(set(tomorrow["assignments"].values())), 2)
+
 if __name__=="__main__":unittest.main()
