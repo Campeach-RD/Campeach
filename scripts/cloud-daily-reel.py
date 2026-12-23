@@ -9,7 +9,7 @@ import time
 from datetime import date as calendar_date, datetime, timezone
 from pathlib import Path
 
-from content_strategy import camp_order
+from content_strategy import camp_order, editorial_price
 from publication_support import reel_publication_day
 
 import edge_tts
@@ -215,7 +215,7 @@ def narration_options(camp):
     highlights = camp.get("highlights", [])
     first = highlights[0] if highlights else "naturaleza y aventura"
     second = highlights[1] if len(highlights) > 1 else "una experiencia para desconectarte"
-    price = re.sub(r"^desde\s+", "", voice_friendly_text(camp["priceNote"]), flags=re.IGNORECASE)
+    price = re.sub(r"^desde\s+", "", voice_friendly_text(editorial_price(camp)), flags=re.IGNORECASE)
     name = camp["name"]
     location = camp["location"]
     cta = "Comenta INFO y recibe el PDF con todos los detalles."
@@ -251,7 +251,7 @@ def build_ass(camp, path):
         (0.1, 2.4, "Hook", f"DESCUBRE {safe_text(camp['name'])}"),
         (2.5, 6.2, "Big", safe_text(camp["location"])),
         (6.3, 10.0, "Info", highlights[0]),
-        (10.1, 14.0, "Big", safe_text(camp["priceNote"])),
+        (10.1, 14.0, "Big", safe_text(editorial_price(camp))),
         (14.1, 18.0, "Info", highlights[1]),
         (18.1, 24.0, "CTA", "COMENTA INFO\\NY RECIBE EL PDF"),
     ]
@@ -326,7 +326,7 @@ def validate(path):
 def caption(camp):
     highlights = "\n".join(f"• {item}" for item in camp.get("highlights", [])[:3])
     return (
-        f"🏕️ {camp['name']}\n📍 {camp['location']}\n💰 {camp['priceNote']}\n\n{highlights}\n\n"
+        f"🏕️ {camp['name']}\n📍 {camp['location']}\n💰 {editorial_price(camp)}\n\n{highlights}\n\n"
         "Comenta INFO y te enviamos por DM todos los detalles y el PDF del campamento. "
         "También puedes abrir el enlace de nuestra biografía para ver toda la información.\n\n"
         f"#CampeachRD #CampingRD #{camp['id'].replace('-', '')} #RepublicaDominicana"
