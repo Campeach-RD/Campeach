@@ -3,12 +3,12 @@ import unittest
 from datetime import date, timedelta
 from pathlib import Path
 from PIL import Image
-from content_strategy import content_plan, camp_order
+from content_strategy import content_plan, camp_order, editorial_price
 from carousel_layout import add_editorial_copy
 
 
 class EditorialPlanTests(unittest.TestCase):
-    def test_catalog_destinations_rotate_and_keep_catalog_prices(self):
+    def test_catalog_destinations_rotate_and_keep_editorial_prices(self):
         catalog = json.loads((Path(__file__).resolve().parents[1] / 'worker/catalog.generated.json').read_text())
         for camp in catalog['camps']:
             history = []
@@ -17,8 +17,8 @@ class EditorialPlanTests(unittest.TestCase):
                 with self.subTest(camp=camp['id'], offset=offset):
                     self.assertEqual(len(plan['segments']), 6)
                     self.assertEqual(len(plan['titles']), 6)
-                    self.assertIn(camp['priceNote'], plan['caption'])
-                    self.assertTrue(any(camp['priceNote'] in text for text in plan['segments']))
+                    self.assertIn(editorial_price(camp), plan['caption'])
+                    self.assertTrue(any(editorial_price(camp) in text for text in plan['segments']))
                     self.assertLessEqual(len(plan['caption']), 2200)
                     self.assertEqual(plan['caption'].count('Comenta INFO'), 1)
                     self.assertNotIn('WhatsApp', plan['caption'])
@@ -28,6 +28,17 @@ class EditorialPlanTests(unittest.TestCase):
                         for i, (title, detail) in enumerate(plan['titles'], 1):
                             add_editorial_copy(Image.new('RGB', (1080, 1350)), title, detail, i)
                 history.append({'campId': camp['id'], 'contentAngle': plan['contentAngle']})
+
+    def test_el_valle_explicit_reference_unit(self):
+        camp = next(c for c in json.loads((Path(__file__).resolve().parents[1] / 'worker/catalog.generated.json').read_text())['camps'] if c['id'] == 'el-valle')
+        price = "RD$700 por adulto por noche llevando tu carpa"
+        for offset in range(8):
+            plan = content_plan(camp, day=date(2026,12,22) + timedelta(days=offset))
+            self.assertIn(price, plan["caption"])
+            self.assertTrue(any(price in scene for scene in plan["segments"]))
+            self.assertTrue(any(price in row for row in plan["titles"]))
+            self.assertNotIn(camp["priceNote"], plan["caption"])
+            self.assertIn("Tarifa final", plan["caption"])
 
     def test_priorities_and_no_consecutive_destination(self):
         priority = ['ocoa', 'el-valle', 'bonao', 'santiago']

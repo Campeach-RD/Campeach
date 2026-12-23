@@ -2,6 +2,7 @@
 import hashlib
 import re
 import unicodedata
+from content_strategy import editorial_price
 
 VERSION = '2026-12-05-varied-storytelling'
 WINDOW = 30
@@ -149,7 +150,7 @@ def storytelling_plan(camp, plan, history=()):
     if extras:
         plan['titles'][3][0] = min(extras, key=rank)
     values = {'name': camp['name'], 'location': camp['location'],
-              'price': camp['priceNote'].rstrip('.')}
+              'price': editorial_price(camp).rstrip('.')}
     selected, texts = {}, []
     for key, bank in [('opening', OPENINGS), ('detail', DETAILS), ('price', PRICES),
                       ('extra', EXTRAS), ('conditions', CONDITIONS), ('closing', CLOSINGS)]:

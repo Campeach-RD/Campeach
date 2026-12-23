@@ -15,7 +15,9 @@ def display_copy(title, index):
     # catalog format is not recognized. Only the prominent price is extracted.
     price = re.search(r'(?:desde\s*)?(RD\$\s*[\d,.]+)', headline, re.I)
     if price:
-        return 'TARIFA DE REFERENCIA · DESDE', price.group(1), headline
+        label = ('REFERENCIA · POR ADULTO / NOCHE' if 'por adulto por noche' in headline.casefold()
+                 else 'TARIFA DE REFERENCIA · DESDE')
+        return label, price.group(1), headline
     if index == 0:
         return detail.upper(), headline, 'Una escapada con Campeach RD'
     if index == 5:

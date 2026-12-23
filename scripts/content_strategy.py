@@ -33,6 +33,15 @@ def camp_order(priority, history, day=None):
     return [c for c in ordered if c in priority and c != last] + ([last] if last in priority else [])
 
 
+
+def editorial_price(camp):
+    # Excel Maestro 2026, Campamentos rows 38-41: confirmed own-tent adult
+    # reference for El Valle; the catalog shorthand lacks a billing unit.
+    # This is not a quote for installed tents or an entire group.
+    if camp["id"] == "el-valle":
+        return "RD$700 por adulto por noche llevando tu carpa"
+    return camp["priceNote"]
+
 def content_plan(camp, history=(), day=None):
     day = day or local_day()
     previous = [r.get("contentAngle") for r in history
@@ -46,7 +55,7 @@ def content_plan(camp, history=(), day=None):
     preferred=[a for a in eligible if a not in recent_global and a not in previous[-2:]]
     rotation=eligible[day.toordinal()%len(eligible):]+eligible[:day.toordinal()%len(eligible)]
     angle=next((a for a in rotation if a in preferred), next((a for a in rotation if not history or a!=history[-1].get('contentAngle')),rotation[0]))
-    name, price = camp["name"], camp["priceNote"]
+    name, price = camp["name"], editorial_price(camp)
     hooks = {
         "budget": f"Camping en {name}: ¿cuánto cuesta?",
         "experience": f"Así es acampar en {name}.",
