@@ -2968,5 +2968,49 @@
     "idempotencyKey": "reel:2026-12-22",
     "videoUrl": "https://raw.githubusercontent.com/Campeach-RD/Campeach/d92ac42a303bea87e4d632a0b5c4629ecbd41e92/public/reels/2026-12-22-el-valle.mp4",
     "instagramMediaId": "17961472089301918"
+  },
+  {
+    "date": "2026-12-23T20:47:13.991833+00:00",
+    "publicationDate": "2026-12-23",
+    "campId": "monsenor",
+    "campName": "Monseñor",
+    "files": [
+      "1NcN1-ju9rLkHr-rcBfbHhodjPVgidy3D",
+      "1TMomXSz0JJbdaccY96MiR1uYeOoes8Tu",
+      "1UeYXsRfdeqN5Ws1E9ChUNSFU9U6UAU71",
+      "1UD_qQwJNn-_VEPnnDz9FCHGUfpf7vQMt"
+    ],
+    "fileNames": [
+      "20250316_091622.mp4",
+      "20250316_091654.mp4",
+      "20250316_090414.mp4",
+      "20250316_091850.mp4"
+    ],
+    "duration": 32.0,
+    "voiceoverStyle": "campeach-travel-editorial-v3",
+    "contentAngle": "checklist",
+    "strategyVersion": "2026-10-31-clear-cards",
+    "voiceProfile": "elevenlabs-spanish-storytelling",
+    "voiceoverText": "El próximo destino de tu grupo podría ser Monseñor. Conviene saberlo antes: Cuenta con comida/restaurante. Para ponerle números al plan: Desde mil pesos dominicanos por noche. Entre los datos que conviene revisar: Seguridad interna 24 horas. Pregunta por disponibilidad y valida las condiciones y la tarifa final. Tu siguiente paso: comenta INFO y revisa la ficha por mensaje.",
+    "voiceoverVariants": {
+      "opening": 9,
+      "detail": 9,
+      "price": 9,
+      "extra": 9,
+      "conditions": 9,
+      "closing": 9
+    },
+    "voiceoverScriptVersion": "2026-12-05-varied-storytelling",
+    "voiceoverFingerprint": "59a1093414d4c6d8c104a40484f8c87cdac396e57435f6174086c3475785b904",
+    "voiceoverFingerprints": [
+      "59a1093414d4c6d8c104a40484f8c87cdac396e57435f6174086c3475785b904",
+      "2b6ca436bce7f4472c2bc1048f6ebf27f0832aa650415456ae8fb27d201b5158"
+    ],
+    "output": "public/reels/2026-12-23-monsenor.mp4",
+    "caption": "🏕️ Planea tu escapada a Monseñor\n📍 Cañabón, Bonao\n💰 Desde RD$1,000 por noche\n\n• Camping en bosque\n• Balneario tipo presa\n\nTarifa final, condiciones y disponibilidad por confirmar.\nComenta INFO y te enviamos la ficha de este campamento por DM.\n\n#CampeachRD #CampingRD #RepublicaDominicana\n\nMúsica: Carefree — Kevin MacLeod (incompetech.com). CC BY 4.0: https://creativecommons.org/licenses/by/4.0/ . Fragmento mezclado bajo narración.",
+    "pdfUrl": "https://drive.google.com/file/d/1chaVkGfTeZxd7UMigCdEQcPEWixvJNG-/preview",
+    "idempotencyKey": "reel:2026-12-23",
+    "videoUrl": "https://raw.githubusercontent.com/Campeach-RD/Campeach/1b0069c0078dd68bb6c73ad16ddf3b2cc1d1dc55/public/reels/2026-12-23-monsenor.mp4",
+    "instagramMediaId": "18120440009113729"
   }
 ]
