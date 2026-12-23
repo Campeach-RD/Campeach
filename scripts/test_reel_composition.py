@@ -24,6 +24,17 @@ class ReelRegressionTests(unittest.TestCase):
         self.assertEqual(parser.tags,[])
         self.assertIn(phrase,doc)
         self.assertNotIn('class="word"',doc)
+    def test_el_valle_price_unit_is_visible_in_label_and_full_body(self):
+        from content_strategy import editorial_price
+        phrase = editorial_price({'id':'el-valle','priceNote':'Desde RD$700 por noche'})
+        label, amount, detail = display_copy([phrase, 'Tarifa de referencia'], 2)
+        self.assertEqual(amount, 'RD$700')
+        self.assertEqual(label, 'REFERENCIA · POR ADULTO / NOCHE')
+        self.assertEqual(detail, 'RD$700 por adulto por noche llevando tu carpa')
+        doc = build_composition([[phrase, 'Tarifa de referencia']], [{'start':0}], 32, 1, None, False)
+        self.assertIn(label, doc)
+        self.assertIn(detail, doc)
+
     def test_hook_spaces_and_html_escaping(self):
         title='Camping & playa: ¿vamos juntos?'
         parser=Headings();parser.feed(build_composition([[title,'El Valle']],[{'start':0}],32,1,None,False))
