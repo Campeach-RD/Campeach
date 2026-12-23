@@ -2,7 +2,7 @@ import json
 import unittest
 from datetime import date, timedelta
 from pathlib import Path
-from content_strategy import content_plan
+from content_strategy import content_plan, editorial_price
 from reel_storytelling import storytelling_plan, storytelling_segments, normalize
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,7 +27,7 @@ class StorytellingTests(unittest.TestCase):
                 segments = storytelling_segments(camp, plan, compact)
                 text = ' '.join(segments)
                 self.assertEqual(len(segments), 6)
-                self.assertIn(camp['priceNote'], text)
+                self.assertIn(editorial_price(camp), text)
                 self.assertIn('INFO', segments[5])
                 self.assertIn('disponibilidad', segments[4])
                 self.assertIn('condiciones', segments[4])
@@ -41,6 +41,15 @@ class StorytellingTests(unittest.TestCase):
             history.append({'campId': camp['id'], 'contentAngle': plan['contentAngle'],
                             'voiceoverFingerprints': story['fingerprints'],
                             'voiceoverVariants': ids, 'voiceoverText': ' '.join(story['segments'])})
+
+    def test_el_valle_price_reference_in_full_and_compact_narration(self):
+        camp = next(c for c in CATALOG if c["id"] == "el-valle")
+        for offset in range(8):
+            plan = content_plan(camp, day=date(2026,12,22) + timedelta(days=offset))
+            story = storytelling_plan(camp, plan)
+            for key in ("segments", "compactSegments"):
+                self.assertIn("RD$700 por adulto por noche llevando tu carpa", " ".join(story[key]))
+                self.assertNotIn(camp["priceNote"], " ".join(story[key]))
 
     def test_existing_history_without_ids_is_respected(self):
         camp = CATALOG[0]
@@ -81,7 +90,7 @@ class StorytellingTests(unittest.TestCase):
             story = storytelling_plan(camp, plan)
             price_scene = 1 if angle == 'budget' else 2
             detail_scene = 2 if angle == 'budget' else 1
-            self.assertIn(camp['priceNote'], story['segments'][price_scene])
+            self.assertIn(editorial_price(camp), story['segments'][price_scene])
             self.assertIn(plan['titles'][detail_scene][1].rstrip('.'), story['segments'][detail_scene])
             self.assertTrue(all(len(s.split()) < 40 for s in story['segments']))
 
