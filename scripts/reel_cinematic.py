@@ -76,7 +76,9 @@ def make_plan(payload, directory, require_flow=True, probe_fn=probe):
         start=float(s.get("source_start",0))
         voice_duration=float(ad["format"]["duration"])
         duration=math.ceil(max(voice_duration+.27,3.3 if idx==0 else 0)*FPS)/FPS
-        if not all(math.isfinite(x) for x in (start,voice_duration,duration)) or start<0 or voice_duration<=0 or duration+start>float(vd["format"]["duration"])+.01:
+        rate=float(s.get('playback_rate',1))
+        if rate not in (0.5,1.0): raise ValueError('Unsupported playback rate')
+        if not all(math.isfinite(x) for x in (start,voice_duration,duration)) or start<0 or voice_duration<=0 or duration*rate+start>float(vd["format"]["duration"])+.01:
             raise ValueError("Insufficient footage; never loop or truncate narration")
         lines=s.get("caption_lines",[])
         if not lines or not all(isinstance(x,str) and len(x)<=39 for x in lines) or len(lines)>3:
@@ -135,7 +137,7 @@ def command(plan, subtitles, output):
         n=round(c["duration"]*FPS)
         args.extend(["-ss",str(c.get("source_start",0)),"-i",c["video_path"],"-i",c["voice_path"]])
         filters.extend([
-            f"[{idx*2}:v]scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=increase:flags=lanczos,crop={WIDTH}:{HEIGHT},setsar=1,fps={FPS},trim=end_frame={n},setpts=PTS-STARTPTS[v{idx}]",
+            f"[{idx*2}:v]scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=increase:flags=lanczos,crop={WIDTH}:{HEIGHT},setsar=1,setpts=PTS/{c.get('playback_rate',1)},fps={FPS},trim=end_frame={n},setpts=PTS-STARTPTS[v{idx}]",
             f"[{idx*2+1}:a]aresample=48000,aformat=channel_layouts=stereo,apad,atrim=duration={c['duration']:.6f},asetpts=PTS-STARTPTS[a{idx}]"
         ])
         pairs.append(f"[v{idx}][a{idx}]")
@@ -145,8 +147,8 @@ def command(plan, subtitles, output):
     if any(c in escaped for c in ("'",":","\\","[","]",",")): raise ValueError("Unsupported subtitle path")
     filters.append(f"[cut]ass='{escaped}'[picture]")
     args.extend(["-filter_complex",";".join(filters),"-map","[picture]","-map","[voice]",
-                 "-c:v","libx264","-threads","4","-preset","veryfast","-crf","18",
-                 "-maxrate","14M","-bufsize","24M","-pix_fmt","yuv420p","-c:a","aac","-b:a","192k",
+                 "-c:v","libx264","-threads","4","-preset","veryfast","-crf","22",
+                 "-maxrate","4.3M","-bufsize","7M","-pix_fmt","yuv420p","-c:a","aac","-b:a","160k",
                  "-movflags","+faststart",str(output)])
     return args
 
