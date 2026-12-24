@@ -46,19 +46,36 @@ class EditorialPlanTests(unittest.TestCase):
         self.assertEqual(camp_order(priority, [], date(2026, 10, 30))[0], 'el-valle')
         self.assertNotEqual(camp_order(priority, [{'campId': 'ocoa'}], date(2026, 10, 26))[0], 'ocoa')
 
+    def test_ocoa_reference_entry_not_nightly(self):
+        camp = next(c for c in json.loads((Path(__file__).resolve().parents[1] / 'worker/catalog.generated.json').read_text())['camps'] if c['id'] == 'ocoa')
+        price = "RD$800 por adulto con equipo propio (entrada a camping)"
+        for offset in range(8):
+            plan = content_plan(camp, day=date(2026,12,24) + timedelta(days=offset))
+            self.assertIn(price, plan['caption'])
+            self.assertTrue(any(price in scene for scene in plan['segments']))
+            self.assertTrue(any(price in row for row in plan['titles']))
+            self.assertNotIn('RD$800 por noche', plan['caption'])
+            self.assertIn('Tarifa final', plan['caption'])
+
     def test_current_hold_preserves_daily_rotation(self):
         priority = ['el-valle','ocoa','bonao','santiago','villa-altagracia','monsenor','jarabacoa','hato-mayor']
         for offset in range(14):
             day = date(2026, 12, 22) + timedelta(days=offset)
             for history in ([], [{'campId':'santiago'}], [{'campId':'ocoa'}], [{'campId':'jarabacoa'}]):
                 order = camp_order(priority, history, day)
-                self.assertEqual(len(set(order)), 6)
-                self.assertNotIn('ocoa', order)
+                self.assertEqual(len(set(order)), 6 if day<date(2026,12,24) else 7)
+                if day<date(2026,12,24):
+                    self.assertNotIn('ocoa', order)
+                else:
+                    self.assertIn('ocoa', order)
                 self.assertNotIn('jarabacoa', order)
                 if history:
                     self.assertNotEqual(order[0], history[-1]['campId'])
         with self.assertRaises(ValueError):
             camp_order(['ocoa','jarabacoa'],[],date(2026,12,22))
+        self.assertEqual(camp_order(['ocoa','jarabacoa'],[],date(2026,12,24)), ['ocoa'])
+        with self.assertRaises(ValueError):
+            camp_order(['jarabacoa'],[],date(2026,12,24))
 
 
 if __name__ == '__main__':
