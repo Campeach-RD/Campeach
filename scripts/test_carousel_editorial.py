@@ -1,5 +1,6 @@
 import importlib.util
 import unittest
+from datetime import date
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -87,6 +88,37 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):
             pipeline.generate(None,[],[{'date':'2026-12-18','instagramMediaId':'1'}],None,'2026-12-18')
         self.assertNotIn('jarabacoa',pipeline.PRIORITY)
+    def test_generation_requires_vetted_destinations(self):
+        drive=Drive()
+        with self.assertRaisesRegex(RuntimeError, 'ficha pública'):
+            pipeline.generate(drive, ['ocoa','jarabacoa','bonao','hato-mayor'], [],
+                {'camps': [{'id':'ocoa','name':'Ocoa','location':'Rancho Arriba','pdfUrl':'valid'}]},
+                '2026-12-24', ficha_available=lambda _: True)
+        self.assertEqual(drive.read, [])
+
+    def test_final_candidate_and_recent_duplicate_guard(self):
+        day=date(2026,12,24)
+        reel={"format":"reel","receiptSource":"reel-history.json","campId":"el-valle",
+              "publicationDate":day.isoformat(),"instagramMediaId":"today-reel"}
+        result={"date":day.isoformat(),"campId":"santiago","strategyVersion":pipeline.STRATEGY,
+                "outputs":[f"public/carousels/{day.isoformat()}-santiago-{n:02}.jpg" for n in range(1,5)],
+                "files":["a","b","c","d"]}
+        self.assertEqual(pipeline.eligible_order([],[],day), [])
+        self.assertNotIn("el-valle", pipeline.eligible_order([reel],[],day))
+        self.assertEqual(pipeline.eligible_order([reel],[],day,"el-valle"), [])
+        self.assertTrue(pipeline.verify_candidate(result,[reel],day))
+        for late in (
+            {"format":"carousel","campId":"monsenor","publicationDate":day.isoformat(),"instagramMediaId":"late"},
+            {"format":"reel","campId":"santiago","publicationDate":day.isoformat(),"instagramMediaId":"late"},
+            {"format":"reel","campId":"santiago","publicationDate":"2026-12-23","instagramMediaId":"late"}
+        ):
+            with self.assertRaises(RuntimeError):
+                pipeline.verify_candidate(result,[reel,late],day)
+        for invalid in (dict(result,strategyVersion="legacy"), dict(result,files=["a"]*4),
+                        dict(result,date="2026-12-23"), dict(result,campId="ocoa")):
+            with self.assertRaises(RuntimeError):
+                pipeline.verify_candidate(invalid,[reel],day)
+
     def test_unverified_features_omitted(self):
         p=editorial('bonao','Bonao','Bejuco Aplastado')
         self.assertEqual(p['icons'],())
