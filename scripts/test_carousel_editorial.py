@@ -119,6 +119,19 @@ class Tests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 pipeline.verify_candidate(invalid,[reel],day)
 
+    def test_manual_carousel_receipt_excludes_recent_originals(self):
+        drive=Drive()
+        history=pipeline.merge_manual_photo_history([], [{
+            "receiptSource":"manual-publications.json","format":"carousel","campId":"Monseñor",
+            "publicationDate":"2026-12-22","files":["old"],"instagramMediaId":"manual"
+        }])
+        with TemporaryDirectory() as folder, patch.object(pipeline,'ROOT',Path(folder)), patch.object(pipeline,'OUTPUT',Path(folder)/'public'):
+            result=pipeline.generate(drive,['monsenor'],history,
+                {'camps':[{'id':'monseñor','name':'Monseñor','location':'Bonao','pdfUrl':'verified'}]},
+                '2026-12-24', ficha_available=lambda _: True)
+            self.assertNotIn("old",result["files"])
+            self.assertNotIn("old",drive.read)
+
     def test_unverified_features_omitted(self):
         p=editorial('bonao','Bonao','Bejuco Aplastado')
         self.assertEqual(p['icons'],())
