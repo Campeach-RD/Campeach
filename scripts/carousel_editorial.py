@@ -30,7 +30,9 @@ def editorial(camp, name, location):
         'santiago': ('En la Presa de Taveras hay piscina panorámica, hamacas y baños compartidos para camping. '
                      'También hay opciones de glamping y restaurante con costo adicional. '
                      'Confirma modalidad, tarifa final y disponibilidad con Campeach antes de viajar. '),
-        'ocoa': 'Hay baños compartidos y fogón. Lleva tus alimentos y lo necesario para cocinar. ',
+        'ocoa': ('Acampa en la montaña de Rancho Arriba. Hay río y cascada cercanos, baños compartidos, fogón y parrilla. '
+                 'Lleva tus alimentos, bebidas, carpa y lo necesario para cocinar; no se venden comidas ni bebidas. '
+                 'Confirma modalidad, tarifa final y disponibilidad con Campeach antes de viajar. '),
         'el-valle': ('Acampa frente a la playa. Hay baños y duchas, y restaurante con costo adicional. '
                      'Si reservas una carpa instalada, lleva tus sábanas, almohadas y toallas. '
                      'Confirma condiciones, disponibilidad y tarifa final con Campeach antes de viajar. '),
@@ -39,6 +41,8 @@ def editorial(camp, name, location):
         name, location = 'Santiago', 'Presa de Taveras, Santiago'
     if camp == 'el-valle':
         name, location = 'Playa El Valle', 'El Valle, Samaná'
+    if camp == 'ocoa':
+        name, location = 'Ocoa', 'Rancho Arriba, San José de Ocoa'
 
     return dict(name=name, location=location, hook=hook, icons=icons,
                 caption=f'🏕️ {hook}: {name}.\n📍 {location}\n\n{detail}Guarda la idea para tu próxima escapada. '
