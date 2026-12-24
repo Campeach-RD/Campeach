@@ -1,0 +1,98 @@
+[
+  {
+    "publicationDate": "2026-12-18",
+    "campId": "villa-altagracia",
+    "openingRecord": {
+      "sourceKind": "google-flow",
+      "sourceAssetId": "43f3197b-65d3-40e8-b3d3-8ae6e4418982",
+      "sourceSha256": null,
+      "hookTexts": [
+        "¿Carpa o cabaña?",
+        "CARPA O CABAÑA?"
+      ]
+    },
+    "evidence": "Confirmed original Eco Aldea Flow pilot, inspected existing project asset.",
+    "files": [
+      "1Od_B2C7x-n-gAi8uT7jglcBzuC7O_kOX",
+      "1Zz7EltKfGrmz94HmebUmtFf-jeFcEbVS",
+      "1GPtUEzliL9uHjLNJKj_zezLiG84WJ9hR"
+    ],
+    "sceneSourceRanges": [
+      {
+        "sourceId": "1Od_B2C7x-n-gAi8uT7jglcBzuC7O_kOX",
+        "start": 1.1,
+        "end": 7.8
+      },
+      {
+        "sourceId": "1Zz7EltKfGrmz94HmebUmtFf-jeFcEbVS",
+        "start": 1.6,
+        "end": 6.5667
+      },
+      {
+        "sourceId": "1GPtUEzliL9uHjLNJKj_zezLiG84WJ9hR",
+        "start": 0.8,
+        "end": 5.8333
+      },
+      {
+        "sourceId": "1Zz7EltKfGrmz94HmebUmtFf-jeFcEbVS",
+        "start": 6.1,
+        "end": 9.6
+      }
+    ]
+  },
+  {
+    "publicationDate": "2026-12-24",
+    "campId": "villa-altagracia",
+    "openingRecord": {
+      "sourceKind": "google-flow",
+      "sourceAssetId": "43f3197b-65d3-40e8-b3d3-8ae6e4418982",
+      "sourceSha256": null,
+      "hookTexts": [
+        "¿Y si escapamos?",
+        "Y mira ese columpio. ¿A quién te llevarías?"
+      ],
+      "visualHashes": [
+        "7c7735332c7306098d180f8033806cd06c4ec717de6efbd1f9c7fd80fec37ec1",
+        "7c7734332c730e088d100f803ba06cd86c4ec737fe78f9c1f9c6fd90fec17ee1",
+        "5c3f2f102f0807c0cdd80e6c3626670b6317c3d0d9e3f9c4f9e1fde9fecb7ed1",
+        "58772c332d080700cb000f2035d864cc660fc627f948f9c1f987fdf0fec37ed1",
+        "58772c9b2d4e0700cb000ba8339e63ce636e4ed7de7bfa19f903fdc1fef8fed8",
+        "58772c332c730770cb340f92378367876045c0f5f9f1f9debe3aed33fe377e86"
+      ]
+    },
+    "evidence": "Confirmed Dec24 final MP4 first 0.15–1.5s center-crop fingerprints from already published clip. Same original Flow asset; source SHA unknown, never invented.",
+    "files": [
+      "1Od_B2C7x-n-gAi8uT7jglcBzuC7O_kOX",
+      "1Zz7EltKfGrmz94HmebUmtFf-jeFcEbVS",
+      "1GPtUEzliL9uHjLNJKj_zezLiG84WJ9hR",
+      "1YM3JzUlp1S9uJf87XVqJWe-3il-eSNmb"
+    ],
+    "sceneSourceRanges": [
+      {
+        "sourceId": "1GPtUEzliL9uHjLNJKj_zezLiG84WJ9hR",
+        "start": 0,
+        "end": 2.5
+      },
+      {
+        "sourceId": "1Od_B2C7x-n-gAi8uT7jglcBzuC7O_kOX",
+        "start": 0.05,
+        "end": 3.0833
+      },
+      {
+        "sourceId": "1Od_B2C7x-n-gAi8uT7jglcBzuC7O_kOX",
+        "start": 3.65,
+        "end": 10.35
+      },
+      {
+        "sourceId": "1Zz7EltKfGrmz94HmebUmtFf-jeFcEbVS",
+        "start": 3.65,
+        "end": 8.5833
+      },
+      {
+        "sourceId": "1YM3JzUlp1S9uJf87XVqJWe-3il-eSNmb",
+        "start": 4.15,
+        "end": 7.6167
+      }
+    ]
+  }
+]
