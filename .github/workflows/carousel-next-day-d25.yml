@@ -1,0 +1,148 @@
+name: Verificación aislada de carrusel del día siguiente
+on:
+  push:
+    branches: ["validation/carousel-d25-next-day"]
+permissions:
+  contents: read
+jobs:
+  preparar-sin-publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            automation
+            worker
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-liberation
+          python -m pip install -r automation/requirements.txt
+      - name: Probar programación y guardas de contenido
+        run: |
+          python -m unittest discover -s scripts -p test_content_strategy.py
+          python -m unittest discover -s scripts -p test_carousel_editorial.py
+          python -m unittest discover -s scripts -p test_content_receipts.py
+          python -m unittest discover -s scripts -p test_daily_slot_plan.py
+          python -m unittest discover -s scripts -p test_publication_support.py
+      - name: Probar mañana con tres posibles recibos cinematográficos y originales reales
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$GOOGLE_SERVICE_ACCOUNT_JSON"
+          PYTHONPATH=scripts python - <<'PY'
+          import json, sys, importlib.util
+          from datetime import date, datetime, timezone
+          from pathlib import Path
+          from unittest.mock import patch
+          from PIL import Image
+          from content_receipts import read_receipts, receipt_day, ready_for_carousel, already_published, canonical_camp
+          from publication_support import carousel_due, media_url
+          today, day=date(2026,12,24), date(2026,12,25)
+          spec=importlib.util.spec_from_file_location('pipeline','scripts/cloud-daily-carousel.py')
+          p=importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(p)
+          real=read_receipts(Path.cwd())
+          assert any(r.get('instagramMediaId')=='18106140041274402' and r.get('strategyVersion')=='2026-12-24-cinematic-matched' for r in real)
+          assert any(r.get('instagramMediaId')=='17998206339062435' and r.get('strategyVersion')==p.STRATEGY for r in real)
+          assert not ready_for_carousel(real,today), 'La publicación real del 24 debe cerrar ese slot'
+          assert not carousel_due(datetime(2026,12,24,20,tzinfo=timezone.utc),'schedule',json.loads(Path('automation/carousel-history.json').read_text()))
+          today_reel_only=[r for r in real if not (r['format']=='carousel' and receipt_day(r)==today)]
+          assert ready_for_carousel(today_reel_only,today), 'Un Reel cinematográfico real debe cerrar el slot de Reel sin usar el estilo viejo'
+          assert not ready_for_carousel(real,day), 'No publicar sin recibo genuino del Reel de mañana'
+          assert carousel_due(datetime(2026,12,25,20,tzinfo=timezone.utc),'schedule',json.loads(Path('automation/carousel-history.json').read_text()))
+          history=Path('automation/reel-history.json')
+          real_history=history.read_text()
+          baseline=json.loads(real_history)
+          catalog=json.loads(Path('worker/catalog.generated.json').read_text())
+          scenarios=['ocoa','el-valle','monsenor']
+          valid=set(scenarios)
+          for reel in scenarios:
+              # This is a synthetic future receipt in the isolated clone, not actual media.
+              history.write_text(json.dumps(baseline+[{'publicationDate':day.isoformat(),'campId':reel,
+                   'instagramMediaId':f'TEST-ONLY-{reel}','strategyVersion':'2026-12-24-cinematic-matched'}]))
+              receipts=read_receipts(Path.cwd())
+              eligible=p.eligible_order(receipts,[],day)
+              assert set(eligible)==valid-{reel}, (reel,eligible)
+              with patch.object(p,'local_day',return_value=day),patch.object(sys,'argv',['cloud-daily-carousel.py','--camp','','--publication-day',day.isoformat()]):
+                  p.main()
+              result=json.loads(Path('automation/work/carousel-result.json').read_text())
+              assert result['campId'] in eligible and result['strategyVersion']==p.STRATEGY
+              assert p.verify_candidate(result,receipts,day)
+              assert 'Comenta INFO' in result['caption'] and 'RD$' not in result['caption']
+              camp=next(c for c in catalog['camps'] if canonical_camp(c['id'])==result['campId'])
+              # entrypoint already demanded a public PDF before fetching Drive photos
+              assert camp['pdfUrl'].endswith('/preview')
+              for path in result['outputs']:
+                  with Image.open(path) as im:
+                      im.load()
+                      assert im.size==(1080,1350) and im.format=='JPEG'
+                  assert media_url(path,'a'*40).endswith(path)
+              recent={f for r in json.loads(Path('automation/carousel-history.json').read_text())[-20:]
+                      if canonical_camp(r.get('campId'))==result['campId'] for f in r.get('files',[])}
+              assert not (recent & set(result['files']))
+              for late in ({'format':'carousel','campId':'santiago','publicationDate':day.isoformat(),'instagramMediaId':'TEST-ONLY-late'},
+                           {'format':'reel','campId':result['campId'],'publicationDate':day.isoformat(),'instagramMediaId':'TEST-ONLY-collision'}):
+                  try:
+                      p.verify_candidate(result,receipts+[late],day)
+                  except RuntimeError:
+                      pass
+                  else: raise AssertionError('El último recibo debe bloquear la publicación')
+              Path(f'automation/work/rotation-{reel}.json').write_text(json.dumps(result))
+              print('SCENARIO:',reel,'->',result['campId'],'originals',json.dumps(result['files']),'canonicalPDF',camp['pdfUrl'])
+          history.write_text(real_history)
+          PY
+      - name: Probar ruta INFO y publicación idempotente mediante Graph simulado sin red
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p automation/work/worker-mock
+          cp worker/catalog.generated.json automation/work/worker-mock/catalog.json
+          for file in publishing comments instagram-publisher instagram-api google-drive; do
+            sed -E "s#from '../catalog.generated.json'#from './catalog.json' with { type: 'json' }#; s#from './(google-drive|instagram-api|publishing)'#from './\1.mts'#g" "worker/src/$file.ts" > "automation/work/worker-mock/$file.mts"
+          done
+          cd automation/work/worker-mock
+          node --experimental-strip-types --input-type=module - <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          import {findCampFromCaption, createCommentReply, normalizeCampId} from './publishing.mts';
+          import {requestsInformation} from './comments.mts';
+          import {publishDailyCarousel} from './instagram-publisher.mts';
+          for(const reel of ['ocoa','el-valle','monsenor']){
+            const result=JSON.parse(readFileSync('../rotation-'+reel+'.json','utf8'));
+            const camp=findCampFromCaption(result.caption);
+            assert.equal(normalizeCampId(camp.id),result.campId);
+            assert(requestsInformation('INFO'));
+            const reply=createCommentReply(camp);
+            assert(reply.includes(camp.pdfUrl));
+            const urls=result.outputs.map(path=>'https://raw.githubusercontent.com/Campeach-RD/Campeach/'+('a'.repeat(40))+'/'+path);
+            const m=new Map(); let children=0,published=0;
+            globalThis.fetch=async(u,opts)=>{
+              u=String(u); assert.match(u,/^https:\/\/graph(?:\.instagram|\.facebook)\.com\//);
+              const body=opts?.body;
+              if(body?.get('image_url')){assert.equal(body.get('image_url'),urls[children]);return Response.json({id:'test-child-'+ ++children});}
+              if(body?.get('media_type')==='CAROUSEL'){assert.equal(body.get('caption'),result.caption);return Response.json({id:'test-parent'});}
+              if(u.includes('?fields=status_code')) return Response.json({status_code:'FINISHED'});
+              if(u.endsWith('/media_publish')){published++;return Response.json({id:'TEST-ONLY-media'});}
+              throw Error('Unexpected mock endpoint '+u);
+            };
+            const env={DEDUP:{get:async k=>m.get(k)??null,put:async(k,v)=>m.set(k,v),delete:async k=>m.delete(k)},INSTAGRAM_ACCOUNT_ID:'test-account',INSTAGRAM_ACCESS_TOKEN:'not-a-real-token',META_GRAPH_API_VERSION:'v1'};
+            const first=await publishDailyCarousel(env,result.campId,urls,result.caption);
+            assert.equal(first.mediaId,'TEST-ONLY-media');assert.equal(children,4);assert.equal(published,1);
+            const context=JSON.parse(m.get('post:TEST-ONLY-media'));
+            assert.equal(normalizeCampId(context.campId),result.campId);assert.equal(context.pdfUrl,camp.pdfUrl);
+            const duplicate=await publishDailyCarousel(env,result.campId,urls,result.caption);
+            assert.equal(duplicate.reason,'already_published');assert.equal(published,1);
+            console.log('MOCK_ROUTE:',reel,'->',result.campId,'four images, correct INFO PDF, duplicate refused');
+          }
+          JS
