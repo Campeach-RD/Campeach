@@ -15,6 +15,7 @@ from pathlib import Path
 from content_strategy import DAILY_HOLD
 from publication_support import reel_publication_day, verify_reel_publication
 from reel_cinematic import make_plan, ass_text, command, probe, filehash, STYLE
+from reel_opening_guard import (record_opening, pointer_matches, check_unique, check_body_unique, source_rows, pending_rows)
 
 ROOT=Path(__file__).resolve().parents[1]
 # Ground truth: actual Dec18 Eco Aldea footage inspected on the original timeline.
@@ -188,12 +189,12 @@ def stage_assets(data,directory,fetch):
             s[media]=copied[key]
     return data
 
-def make_result(plan,data,day,output):
+def make_result(plan,data,day,output,opening=None):
     # Match the existing upload/publication_support contract exactly.
     text=" ".join(c["spoken_text"] for c in plan["clips"])
     fingerprint=sha_bytes(text.encode("utf-8"))
     generated=plan["requires_ai_disclosure"]
-    return {"date":datetime.now(timezone.utc).isoformat(),"publicationDate":day,
+    result={"date":datetime.now(timezone.utc).isoformat(),"publicationDate":day,
             "idempotencyKey":f"reel:{day}","campId":plan["camp_id"],
             "files":list(dict.fromkeys(c["drive_file_id"] for c in plan["clips"] if c["source_kind"]=="drive-original")),
             "duration":plan["duration"],"voiceoverText":text,
@@ -203,6 +204,13 @@ def make_result(plan,data,day,output):
             "nativeDisclosureVersion":AI_DISCLOSURE_VERSION if generated else None,
             "caption":data["caption"],"output":f"public/reels/{day}-{plan['camp_id']}.mp4",
             "sha256":filehash(output)}
+    if opening is not None:
+        result["openingRecord"]=opening
+        result["sceneSourceRanges"]=[{"sourceId":c["drive_file_id"],"role":c["shot_role"],
+            "start":round(float(c.get("source_start",0)),6),
+            "end":round(float(c.get("source_start",0))+c["duration"]*float(c.get("playback_rate",1)),6)}
+            for c in plan["clips"] if c["source_kind"]=="drive-original"]
+    return result
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
@@ -228,8 +236,14 @@ def main():
     plan=make_plan(data,assets,require_flow=data.get("containsGeneratedOpening",False))
     check_ranges(plan)
     if plan["requires_ai_disclosure"]!=data.get("containsGeneratedOpening",False): raise ValueError("Generated content disclosure mismatch")
+    opening=record_opening(plan["clips"][0],plan["camp_id"],day)
+    pointer_matches(opening,pointer.get("opening"))
+    history_openings=source_rows(ROOT)
+    check_unique(opening,history_openings,pending_rows(ROOT,path))
+    check_body_unique(plan,history_openings)
+    # No fresh verified opening means no render or publication of this package.
     if args.check_only:
-        print(json.dumps({"camp":plan["camp_id"],"duration":plan["duration"],"mode":data["mode"]},ensure_ascii=False))
+        print(json.dumps({"camp":plan["camp_id"],"duration":plan["duration"],"mode":data["mode"],"opening":opening},ensure_ascii=False))
         return
     rel=f"public/reels/{day}-{plan['camp_id']}.mp4"
     output=ROOT/rel; output.parent.mkdir(parents=True,exist_ok=True)
@@ -244,11 +258,11 @@ def main():
     # Do not remove a confirmed output; receipt check prevents this. The existing
     # scheduler owns this date/camp output and its idempotency key.
     candidate.replace(output)
-    result=make_result(plan,data,day,output)
+    result=make_result(plan,data,day,output,opening)
     verify_reel_publication(result,datetime.now(timezone.utc),os.environ.get("GITHUB_EVENT_NAME","workflow_dispatch"),day)
     (work/"result.json").write_text(json.dumps(result,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     (work/"cinematic-audit.json").write_text(json.dumps({"strategy":STYLE,"render_sha256":result["sha256"],
-        "shots":[{"source":c.get("drive_file_id") or c.get("approved_asset_id"),"role":c.get("shot_role") or "flow-opening","start":c.get("source_start",0),
+        "opening":opening,"shots":[{"source":c.get("drive_file_id") or c.get("approved_asset_id"),"role":c.get("shot_role") or "flow-opening","start":c.get("source_start",0),
                   "duration":c["duration"],"voice_duration":c["voice_duration"],"spoken_text":c["spoken_text"]} for c in plan["clips"]]},
         ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     print("Prepared verified cinematic reel; publication handled separately by existing workflow.")
