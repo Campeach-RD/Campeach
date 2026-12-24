@@ -2097,7 +2097,7 @@
       "2021-06-20 15.34.22.mp4",
       "2021-06-20 13.35.24.mp4"
     ],
-    "duration": 32.0,
+    "duration": 32,
     "voiceoverStyle": "campeach-travel-editorial-v3",
     "contentAngle": "budget",
     "strategyVersion": "2026-10-31-clear-cards",
@@ -2213,7 +2213,7 @@
       "20250316_091705.mp4",
       "20250316_093413.mp4"
     ],
-    "duration": 32.0,
+    "duration": 32,
     "voiceoverStyle": "campeach-travel-editorial-v3",
     "contentAngle": "budget",
     "strategyVersion": "2026-10-31-clear-cards",
@@ -2242,7 +2242,7 @@
       "20250119_132858.mp4",
       "20250119_124411.mp4"
     ],
-    "duration": 32.0,
+    "duration": 32,
     "voiceoverStyle": "campeach-travel-editorial-v3",
     "contentAngle": "experience",
     "strategyVersion": "2026-10-31-clear-cards",
@@ -2300,7 +2300,7 @@
       "2021-06-20 15.36.36.mp4",
       "2021-06-20 15.36.54.mp4"
     ],
-    "duration": 32.0,
+    "duration": 32,
     "voiceoverStyle": "campeach-travel-editorial-v3",
     "contentAngle": "access",
     "strategyVersion": "2026-10-31-clear-cards",
@@ -2387,7 +2387,7 @@
       "20250316_091441.mp4",
       "20250316_092940.mp4"
     ],
-    "duration": 32.0,
+    "duration": 32,
     "voiceoverStyle": "campeach-travel-editorial-v3",
     "contentAngle": "checklist",
     "strategyVersion": "2026-10-31-clear-cards",
@@ -2445,7 +2445,7 @@
       "IMG_0535.MOV",
       "20250119_123816.mp4"
     ],
-    "duration": 32.0,
+    "duration": 32,
     "voiceoverStyle": "campeach-travel-editorial-v3",
     "contentAngle": "budget",
     "strategyVersion": "2026-10-31-clear-cards",
@@ -2532,7 +2532,7 @@
       "20250316_091638.mp4",
       "20250316_092017.mp4"
     ],
-    "duration": 32.0,
+    "duration": 32,
     "voiceoverStyle": "campeach-travel-editorial-v3",
     "contentAngle": "access",
     "strategyVersion": "2026-10-31-clear-cards",
@@ -2634,7 +2634,7 @@
       "20241228_121100.mp4",
       "20241228_143944.mp4"
     ],
-    "duration": 32.0,
+    "duration": 32,
     "voiceoverStyle": "campeach-travel-editorial-v3",
     "contentAngle": "checklist",
     "strategyVersion": "2026-10-31-clear-cards",
@@ -2678,7 +2678,7 @@
       "20250119_124740.mp4",
       "20250119_134850.mp4"
     ],
-    "duration": 32.0,
+    "duration": 32,
     "voiceoverStyle": "campeach-travel-editorial-v3",
     "contentAngle": "access",
     "strategyVersion": "2026-10-31-clear-cards",
@@ -2722,7 +2722,7 @@
       "20241228_092157.mp4",
       "IMG_7348.mov"
     ],
-    "duration": 32.0,
+    "duration": 32,
     "voiceoverStyle": "campeach-travel-editorial-v3",
     "contentAngle": "budget",
     "strategyVersion": "2026-10-31-clear-cards",
@@ -2766,7 +2766,7 @@
       "20250119_133002.mp4",
       "20250119_123747.mp4"
     ],
-    "duration": 32.0,
+    "duration": 32,
     "voiceoverStyle": "campeach-travel-editorial-v3",
     "contentAngle": "experience",
     "strategyVersion": "2026-10-31-clear-cards",
@@ -2810,7 +2810,7 @@
       "20240713_161352.mp4",
       "IMG_1829.MOV"
     ],
-    "duration": 32.0,
+    "duration": 32,
     "voiceoverStyle": "campeach-travel-editorial-v3",
     "contentAngle": "checklist",
     "strategyVersion": "2026-10-31-clear-cards",
@@ -2854,7 +2854,7 @@
       "20250316_092835.mp4",
       "20250316_092107.mp4"
     ],
-    "duration": 32.0,
+    "duration": 32,
     "voiceoverStyle": "campeach-travel-editorial-v3",
     "contentAngle": "access",
     "strategyVersion": "2026-10-31-clear-cards",
@@ -2898,7 +2898,7 @@
       "20250119_135108.mp4",
       "20250119_123717.mp4"
     ],
-    "duration": 32.0,
+    "duration": 32,
     "voiceoverStyle": "campeach-travel-editorial-v3",
     "contentAngle": "budget",
     "strategyVersion": "2026-10-31-clear-cards",
@@ -2942,7 +2942,7 @@
       "20241228_114435.mp4",
       "20241228_091009.mp4"
     ],
-    "duration": 32.0,
+    "duration": 32,
     "voiceoverStyle": "campeach-travel-editorial-v3",
     "contentAngle": "experience",
     "strategyVersion": "2026-10-31-clear-cards",
@@ -2986,7 +2986,7 @@
       "20250316_090414.mp4",
       "20250316_091850.mp4"
     ],
-    "duration": 32.0,
+    "duration": 32,
     "voiceoverStyle": "campeach-travel-editorial-v3",
     "contentAngle": "checklist",
     "strategyVersion": "2026-10-31-clear-cards",
@@ -3012,5 +3012,19 @@
     "idempotencyKey": "reel:2026-12-23",
     "videoUrl": "https://raw.githubusercontent.com/Campeach-RD/Campeach/1b0069c0078dd68bb6c73ad16ddf3b2cc1d1dc55/public/reels/2026-12-23-monsenor.mp4",
     "instagramMediaId": "18120440009113729"
+  },
+  {
+    "date": "2026-12-24T10:52:58Z",
+    "publicationDate": "2026-12-24",
+    "format": "reel",
+    "campId": "villa-altagracia",
+    "campName": "Eco Aldea, Villa Altagracia",
+    "duration": 24.917,
+    "caption": "¿A quién te llevarías a desconectarte entre árboles? 🌿 En Eco Aldea, Villa Altagracia, puedes llevar tu carpa o consultar sus cabañas y disfrutar de un ambiente de montaña. Guarda este plan y comenta INFO para recibir la ficha por DM. Confirma disponibilidad y tarifa final con Campeach antes de viajar.\n\n#CampeachRD #CampingRD #VillaAltagracia #RepublicaDominicana",
+    "idempotencyKey": "reel:2026-12-24",
+    "instagramMediaId": "18106140041274402",
+    "source": "dots-test",
+    "strategyVersion": "2026-12-24-cinematic-matched",
+    "isAiGenerated": true
   }
 ]
