@@ -47,6 +47,8 @@ class OpeningTests(unittest.TestCase):
         r=record();pointer_matches(r,r)
         with self.assertRaisesRegex(ValueError,"differs"):
             pointer_matches(r,dict(r,sourceOriginalSha256="d"*64))
+        with self.assertRaisesRegex(ValueError,"frame fingerprints differ"):
+            pointer_matches(r,dict(r,visualHashes=["b"*64,"c"*64]))
     def test_known_eco_seed_and_new_candidate(self):
         old={"sourceKind":"google-flow","sourceAssetId":OLD,"hookTexts":["¿Carpa o cabaña?"]}
         candidate=record()
@@ -62,6 +64,13 @@ class OpeningTests(unittest.TestCase):
         check_body_unique({"clips":[c]},[{"files":["original-x"],"sceneSourceRanges":[{"sourceId":"original-x","start":0,"end":1.5}]}])
         with self.assertRaisesRegex(ValueError,"another scene"):
             check_body_unique({"clips":[c,c]},[])
+    def test_body_hash_alias_even_if_drive_id_changes(self):
+        c={"source_kind":"drive-original","drive_file_id":"alias-id","video_sha256":"a"*64,
+           "source_start":1,"duration":3,"playback_rate":1}
+        with self.assertRaisesRegex(ValueError,"unknown"):
+            check_body_unique({"clips":[c]},[{"files":["old-id"],"sourceHashes":{"old-id":"a"*64}}])
+        with self.assertRaisesRegex(ValueError,"overlap"):
+            check_body_unique({"clips":[c]},[{"sceneSourceRanges":[{"sourceId":"old-id","sourceSha256":"a"*64,"start":0,"end":2}]}])
     def test_visual_samples_actual_command(self):
         args=[]
         def runner(command):
