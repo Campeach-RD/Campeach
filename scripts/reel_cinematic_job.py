@@ -1,0 +1,200 @@
+"""Prepare a date-specific cinematic reel for the EXISTING daily publisher.
+
+This CLI does not generate voice, music, or Flow footage and does not publish.
+A READY pointer is committed only when a private, reviewed media package with
+pre-existing narration and inspected Drive originals has been prepared.
+Missing pointer leaves the scheduler's previous route alone. A corrupt pointer
+or media package stops this attempt rather than switching to clear cards.
+Flow-containing packages cannot use the current Worker path until native AI
+disclosure propagation has been verified. Real-footage-only is explicit.
+"""
+import argparse, hashlib, json, os, re, subprocess
+from datetime import date, datetime, timezone
+from pathlib import Path
+
+from content_strategy import DAILY_HOLD
+from publication_support import reel_publication_day, verify_reel_publication
+from reel_cinematic import make_plan, ass_text, command, probe, filehash, STYLE
+
+ROOT=Path(__file__).resolve().parents[1]
+# Ground truth: actual Dec18 Eco Aldea footage inspected on the original timeline.
+# Add other destinations only after verifying original file ID, role and visible range.
+VERIFIED_SHOTS={"villa-altagracia":{
+    "1GPtUEzliL9uHjLNJKj_zezLiG84WJ9hR": {"swing-to-camp-pan":(0,2.5)},
+    "1Od_B2C7x-n-gAi8uT7jglcBzuC7O_kOX": {"camping":(0,10.4)},
+    "1Zz7EltKfGrmz94HmebUmtFf-jeFcEbVS": {"cabin":(1.6,8.6)},
+    "1YM3JzUlp1S9uJf87XVqJWe-3il-eSNmb": {"cabin-and-tents":(4.15,7.62)},
+}}
+HASH_RE=re.compile(r"[0-9a-f]{64}")
+ID_RE=re.compile(r"[A-Za-z0-9_-]{20,100}")
+
+def sha_bytes(data): return hashlib.sha256(data).hexdigest()
+def check_id(value):
+    if not isinstance(value,str) or not ID_RE.fullmatch(value): raise ValueError("Invalid Drive asset ID")
+    return value
+def check_hash(value):
+    if not isinstance(value,str) or not HASH_RE.fullmatch(value): raise ValueError("Missing exact asset SHA256")
+    return value
+
+def pointer_for(root, day):
+    date.fromisoformat(day)
+    return Path(root)/"automation"/"cinematic-ready"/f"{day}.json"
+
+def load_pointer(path, day, requested=""):
+    p=json.loads(Path(path).read_text(encoding="utf-8"))
+    if p.get("status")!="ready" or p.get("publication_date")!=day:
+        raise ValueError("READY pointer must be for this exact Santo Domingo day")
+    camp=p.get("camp_id")
+    if camp in DAILY_HOLD or camp not in VERIFIED_SHOTS or (requested and camp!=requested):
+        raise ValueError("Camp not eligible or conflicts with requested camp")
+    check_id(p.get("manifest_drive_id")); check_hash(p.get("manifest_sha256"))
+    return p
+
+def read_receipts(root):
+    root=Path(root); rows=[]
+    for name in ("reel-history.json","carousel-history.json","manual-publications.json"):
+        f=root/"automation"/name
+        if not f.exists(): continue
+        for x in json.loads(f.read_text(encoding="utf-8")):
+            if not x.get("instagramMediaId"): continue
+            day=x.get("publicationDate") or x.get("date")
+            if day and "T" in day:
+                try: day=reel_publication_day(datetime.fromisoformat(day.replace("Z","+00:00")))
+                except ValueError: continue
+            fmt=x.get("format") or ("carousel" if name=="carousel-history.json" else "reel")
+            rows.append((day,fmt,str(x.get("campId","")).replace("ñ","n")))
+    return rows
+
+def check_receipts(rows,day,camp):
+    if any(d==day and fmt=="reel" for d,fmt,c in rows):
+        raise ValueError("Reel already published on this Santo Domingo date")
+    if any(d==day and c==camp for d,fmt,c in rows):
+        raise ValueError("Destination already published today in another format")
+
+def check_package(data,pointer,day):
+    if data.get("publication_date")!=day or data.get("camp_id")!=pointer["camp_id"]:
+        raise ValueError("Manifest date/camp mismatch")
+    if data.get("mode")!="real-footage-cinematic":
+        raise ValueError("Flow publication requires verified native AI disclosure; not connected")
+    if not data.get("editorial_review_id") or not data.get("voice_provenance"):
+        raise ValueError("Prepared source and voice review required")
+    text=data.get("caption","")
+    if not isinstance(text,str) or len(text)>2200 or "INFO" not in text or "elevenlabs" in text.lower():
+        raise ValueError("Missing validated customer caption")
+    for s in data.get("scenes",[]):
+        if s.get("source_kind")!="drive-original":
+            raise ValueError("AI footage not supported by existing native publisher")
+        if s.get("camp_id")!=pointer["camp_id"] or not s.get("reviewed_match"):
+            raise ValueError("Scene must be reviewed against the correct campground")
+        roles=VERIFIED_SHOTS[pointer["camp_id"]].get(check_id(s.get("drive_file_id")),{})
+        if s.get("shot_role") not in roles:
+            raise ValueError("Unverified shot or visual role")
+        check_id(s.get("voice_drive_file_id"))
+        check_hash(s.get("video_sha256")); check_hash(s.get("voice_sha256"))
+    return data
+
+def check_ranges(plan):
+    for s in plan["clips"]:
+        lo,hi=VERIFIED_SHOTS[s["camp_id"]][s["drive_file_id"]][s["shot_role"]]
+        start=float(s.get("source_start",0))
+        if start<lo-.001 or start+s["duration"]*float(s.get("playback_rate",1))>hi+.001:
+            raise ValueError("Narration cut extends beyond inspected original shot range")
+
+def drive_session():
+    # Same existing service account, existing readonly scope; no writes/uploads.
+    from google.auth.transport.requests import AuthorizedSession
+    from google.oauth2 import service_account
+    return AuthorizedSession(service_account.Credentials.from_service_account_info(
+        json.loads(os.environ["GOOGLE_SERVICE_ACCOUNT_JSON"]), scopes=["https://www.googleapis.com/auth/drive.readonly"]))
+
+def get_bytes(session, drive_id, limit):
+    check_id(drive_id)
+    url=f"https://www.googleapis.com/drive/v3/files/{drive_id}"
+    with session.get(url,params={"alt":"media","supportsAllDrives":"true"},stream=True,timeout=120) as r:
+        r.raise_for_status()
+        data=bytearray()
+        for chunk in r.iter_content(1024*1024):
+            data.extend(chunk)
+            if len(data)>limit: raise ValueError("Prepared asset exceeds bounded read size")
+    return bytes(data)
+
+def stage_assets(data,directory,fetch):
+    directory.mkdir(parents=True,exist_ok=True)
+    copied={}
+    for index,s in enumerate(data["scenes"]):
+        for media,idkey,hashkey,limit,ext in (
+            ("video","drive_file_id","video_sha256",500_000_000,".mp4"),
+            ("voice","voice_drive_file_id","voice_sha256",25_000_000,".wav"),
+        ):
+            ident=s[idkey]; digest=s[hashkey]; key=(ident,digest,media)
+            if key not in copied:
+                raw=fetch(ident,limit)
+                if sha_bytes(raw)!=digest: raise ValueError("Prepared asset SHA256 mismatch")
+                filename=f"{media}-{index}{ext}"
+                (directory/filename).write_bytes(raw)
+                copied[key]=filename
+            s[media]=copied[key]
+    return data
+
+def make_result(plan,data,day,output):
+    # Match the existing upload/publication_support contract exactly.
+    text=" ".join(c["spoken_text"] for c in plan["clips"])
+    fingerprint=sha_bytes(text.encode("utf-8"))
+    return {"date":datetime.now(timezone.utc).isoformat(),"publicationDate":day,
+            "idempotencyKey":f"reel:{day}","campId":plan["camp_id"],
+            "files":list(dict.fromkeys(c["drive_file_id"] for c in plan["clips"])),
+            "duration":plan["duration"],"voiceoverText":text,
+            "voiceoverStyle":"cinematic-matched-original","voiceProfile":data["voice_provenance"],
+            "voiceoverFingerprint":fingerprint,"voiceoverFingerprints":[fingerprint],
+            "strategyVersion":STYLE,"flowUsed":False,"requiresAIDisclosure":False,
+            "caption":data["caption"],"output":f"public/reels/{day}-{plan['camp_id']}.mp4",
+            "sha256":filehash(output)}
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--publication-day",required=True)
+    parser.add_argument("--camp",default="")
+    parser.add_argument("--check-only",action="store_true")
+    args=parser.parse_args()
+    day=args.publication_day
+    if day!=reel_publication_day(datetime.now(timezone.utc)):
+        raise RuntimeError("Prepared package not for today in Santo Domingo")
+    path=pointer_for(ROOT,day)
+    pointer=load_pointer(path,day,args.camp)
+    check_receipts(read_receipts(ROOT),day,pointer["camp_id"])
+    session=drive_session()
+    fetch=lambda id_,limit:get_bytes(session,id_,limit)
+    body=fetch(pointer["manifest_drive_id"],250_000)
+    if sha_bytes(body)!=pointer["manifest_sha256"]: raise ValueError("Prepared manifest SHA256 mismatch")
+    data=check_package(json.loads(body),pointer,day)
+    work=ROOT/"automation"/"work"
+    assets=work/"cinematic-assets"
+    stage_assets(data,assets,fetch)
+    plan=make_plan(data,assets,require_flow=False)
+    check_ranges(plan)
+    if plan["requires_ai_disclosure"]: raise ValueError("AI disclosure unsupported in existing scheduled publisher")
+    if args.check_only:
+        print(json.dumps({"camp":plan["camp_id"],"duration":plan["duration"],"mode":"verified-real-footage"},ensure_ascii=False))
+        return
+    rel=f"public/reels/{day}-{plan['camp_id']}.mp4"
+    output=ROOT/rel; output.parent.mkdir(parents=True,exist_ok=True)
+    subtitles=work/"cinematic.ass"; subtitles.write_text(ass_text(plan),encoding="utf-8")
+    candidate=work/"cinematic-render.mp4"
+    subprocess.run(command(plan,subtitles,candidate),check=True)
+    info=probe(candidate); v=next(s for s in info["streams"] if s["codec_type"]=="video")
+    if (v["width"],v["height"],v["codec_name"])!=(1080,1920,"h264") or not any(s["codec_type"]=="audio" and s["codec_name"]=="aac" for s in info["streams"]):
+        raise ValueError("Invalid Instagram media encoding")
+    if abs(float(info["format"]["duration"])-plan["duration"])>.12 or candidate.stat().st_size>=95_000_000:
+        raise ValueError("Invalid duration or size")
+    # Do not remove a confirmed output; receipt check prevents this. The existing
+    # scheduler owns this date/camp output and its idempotency key.
+    candidate.replace(output)
+    result=make_result(plan,data,day,output)
+    verify_reel_publication(result,datetime.now(timezone.utc),os.environ.get("GITHUB_EVENT_NAME","workflow_dispatch"),day)
+    (work/"result.json").write_text(json.dumps(result,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+    (work/"cinematic-audit.json").write_text(json.dumps({"strategy":STYLE,"render_sha256":result["sha256"],
+        "shots":[{"source":c["drive_file_id"],"role":c["shot_role"],"start":c.get("source_start",0),
+                  "duration":c["duration"],"voice_duration":c["voice_duration"],"spoken_text":c["spoken_text"]} for c in plan["clips"]]},
+        ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+    print("Prepared verified cinematic real-footage reel; publication handled separately by existing workflow.")
+if __name__=="__main__": main()
