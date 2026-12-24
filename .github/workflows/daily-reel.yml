@@ -98,16 +98,25 @@ jobs:
         run: |
           python -m unittest discover -s scripts -p test_reel_composition.py
           python -m unittest discover -s scripts -p test_reel_storytelling.py
+          python -m unittest discover -s scripts -p 'test_reel_cinematic*.py'
           python -m unittest discover -s scripts -p test_publication_support.py
-      - name: Comprobar acceso a la narración informativa
-        if: steps.slot.outputs.produce == 'true'
-        run: python scripts/reel_elevenlabs.py --preflight
       - name: Producir y validar Reel
         if: steps.slot.outputs.produce == 'true'
         env:
           CAMP: ${{ inputs.camp }}
           PUBLICATION_DAY: ${{ steps.slot.outputs.day }}
-        run: python scripts/cloud-daily-reel-hyperframes.py --camp "$CAMP" --publication-day "$PUBLICATION_DAY"
+        shell: bash
+        run: |
+          set -euo pipefail
+          # One slot, one publisher. A date-specific READY pointer is created
+          # only after assets and narration are reviewed and staged privately.
+          if [[ -f "automation/cinematic-ready/$PUBLICATION_DAY.json" ]]; then
+            python scripts/reel_cinematic_job.py --camp "$CAMP" --publication-day "$PUBLICATION_DAY"
+          else
+            echo "::notice::No hay un paquete cinematográfico preparado para hoy; se conserva el flujo existente."
+            python scripts/reel_elevenlabs.py --preflight
+            python scripts/cloud-daily-reel-hyperframes.py --camp "$CAMP" --publication-day "$PUBLICATION_DAY"
+          fi
       - name: Guardar diagnóstico privado del Reel
         if: always() && steps.slot.outputs.produce == 'true'
         uses: actions/upload-artifact@v4
@@ -117,6 +126,7 @@ jobs:
           path: |
             automation/work/result.json
             automation/work/voice-audit.json
+            automation/work/cinematic-audit.json
             automation/work/hyperframes-project/snapshots/
       - name: Guardar MP4 y obtener URL inmutable
         if: steps.slot.outputs.produce == 'true'
@@ -197,17 +207,27 @@ jobs:
           catalog = json.loads((root / "worker/catalog.generated.json").read_text(encoding="utf-8"))
           normalize_id = lambda value: str(value).replace("ñ", "n").replace("Ñ", "N")
           camp = next(item for item in catalog["camps"] if normalize_id(item["id"]) == normalize_id(result["campId"]))
+          payload = {
+              "videoUrl": os.environ["VIDEO_URL"],
+              "caption": result["caption"],
+              "campId": camp["id"],
+              "campName": camp["name"],
+              "pdfUrl": camp["pdfUrl"],
+              "idempotencyKey": result["idempotencyKey"],
+          }
+          ai = result.get("requiresAIDisclosure", False)
+          if ai is True:
+              from reel_cinematic_job import ensure_ai_disclosure, AI_DISCLOSURE_VERSION
+              if result.get("flowUsed") is not True or result.get("nativeDisclosureVersion") != AI_DISCLOSURE_VERSION:
+                  raise RuntimeError("Declaración Flow y versión de divulgación no coinciden")
+              ensure_ai_disclosure({"containsGeneratedOpening": True})
+              payload["isAiGenerated"] = True
+          elif ai is not False or result.get("flowUsed") is True:
+              raise RuntimeError("Contenido generado sin divulgación nativa verificada")
           response = requests.post(
               os.environ["CAMPEACH_WORKER_URL"] + "/instagram/admin/publish-reel",
               headers={"Authorization": f"Bearer {os.environ['CAMPEACH_ADMIN_API_TOKEN']}"},
-              json={
-                  "videoUrl": os.environ["VIDEO_URL"],
-                  "caption": result["caption"],
-                  "campId": camp["id"],
-                  "campName": camp["name"],
-                  "pdfUrl": camp["pdfUrl"],
-                  "idempotencyKey": result["idempotencyKey"],
-              },
+              json=payload,
               timeout=360,
           )
           response.raise_for_status()
