@@ -105,7 +105,7 @@ def body_plan(camp,index,day,history):
         for id_,lo,hi in match_roles(camp,role):
             start=max(lo,wanted)
             if start>=hi:continue
-            reason=body_reuse(id_,start,hi,history)
+            reason=body_reuse(id_,start,hi,history,VERIFIED_SHOT_HASHES.get(id_))
             if not reason: candidates.append((id_,start,hi))
         if not candidates:
             missing.append({"role":role,"reason":"no-confirmed-fresh-verified-source-range"})
