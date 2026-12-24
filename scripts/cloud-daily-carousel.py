@@ -5,11 +5,12 @@ import re
 import requests
 from urllib3.exceptions import HTTPError
 from io import BytesIO
+from datetime import date
 import unicodedata
 
 from pathlib import Path
 from content_strategy import camp_order, local_day
-from content_receipts import already_published, order_new_destinations, read_receipts, ready_for_carousel
+from content_receipts import (canonical_camp, order_new_destinations, read_receipts, ready_for_carousel, receipt_day)
 from carousel_editorial import render_slide, exact_crop, editorial, KNOWN
 
 from google.auth.transport.requests import AuthorizedSession
@@ -116,7 +117,7 @@ def generate(client, camps, history, catalog, stamp, *, ficha_available=public_f
         if not ficha_available(data.get("pdfUrl")):
             print(f"{camp}: ficha pública no verificable; se omite el carrusel con INFO")
             continue
-        recently_used = {f for r in history[-20:] if r.get("campId") == camp for f in r.get("files", [])}
+        recently_used = {f for r in history[-20:] if canonical_camp(r.get("campId") or "") == camp for f in r.get("files", [])}
         found = list({i["id"]: i for i in list_images(client, FOLDERS[camp])}.values())
         preferred = {id_: rank for rank, id_ in enumerate(PREFERRED_PHOTOS.get(camp, ()))}
         # Santiago also has archived third-party social exports. Use its actual camera sequence.
@@ -150,6 +151,13 @@ def generate(client, camps, history, catalog, stamp, *, ficha_available=public_f
         return {"date": stamp, "campId": camp, "files": [i for i, _ in assets], "outputs": outputs,
                 "caption": plan["caption"], "contentAngle": "experience", "strategyVersion": STRATEGY}
     raise RuntimeError("Ningún destino tiene ficha pública verificable y 4 originales nuevos de calidad")
+
+def merge_manual_photo_history(history, receipts):
+    # Explicit Dot posts use the separate manual ledger. Their image IDs must also
+    # participate in the original-photo recency window, not merely the date guard.
+    extras = [row for row in receipts if row.get("receiptSource") == "manual-publications.json"
+              and row.get("format") == "carousel" and row.get("files")]
+    return sorted(list(history) + extras, key=lambda row: receipt_day(row) or date.min)
 
 def eligible_order(receipts, history, day, requested=""):
     if not ready_for_carousel(receipts, day):
@@ -185,6 +193,7 @@ def main():
     if args.publication_day != day.isoformat():
         raise ValueError("La ventana del carrusel ya no corresponde a hoy")
     receipts = read_receipts(ROOT)
+    history = merge_manual_photo_history(history, receipts)
     order = eligible_order(receipts, history, day, args.camp)
     if not order:
         raise RuntimeError("Falta el Reel diario confirmado, el carrusel ya salió o no hay destinos sin publicación hoy ni ayer")
