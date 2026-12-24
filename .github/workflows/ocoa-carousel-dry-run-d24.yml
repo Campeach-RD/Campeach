@@ -1,0 +1,111 @@
+name: Validación aislada Ocoa restaurado
+on:
+  push:
+    branches: ["validation/ocoa-editorial-restored-d24"]
+permissions:
+  contents: read
+jobs:
+  preparar-sin-publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            automation
+            worker
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          path: baseline
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            automation
+            worker
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-liberation
+          python -m pip install -r baseline/automation/requirements.txt
+          cp baseline/worker/catalog.generated.json worker/
+      - name: Probar restauración, fecha, datos y rotación
+        run: |
+          python -m unittest discover -s scripts -p test_content_strategy.py
+          python -m unittest discover -s scripts -p test_carousel_editorial.py
+          python -m unittest discover -s scripts -p test_content_receipts.py
+          python -m unittest discover -s scripts -p test_daily_slot_plan.py
+          python -m unittest discover -s scripts -p test_publication_support.py
+      - name: Renderizar cuatro fotos originales con la ficha nueva sin publicar
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$GOOGLE_SERVICE_ACCOUNT_JSON"
+          cp baseline/automation/{carousel,reel}-history.json automation/
+          cp baseline/automation/manual-publications.json automation/
+          PYTHONPATH=scripts python - <<'PY'
+          import json, sys, importlib.util
+          from datetime import date
+          from pathlib import Path
+          from unittest.mock import patch
+          from PIL import Image
+          from content_receipts import read_receipts, receipt_day, ready_for_carousel, already_published
+          from content_strategy import camp_order
+          day=date(2026,12,24)
+          catalog=json.loads(Path('worker/catalog.generated.json').read_text())
+          camp=next(c for c in catalog['camps'] if c['id']=='ocoa')
+          assert camp['pdfUrl']=='https://drive.google.com/file/d/1tZT0xPSmc3IzFnkk_9BdEBAXLHs34UtW/preview'
+          spec=importlib.util.spec_from_file_location('pipeline','scripts/cloud-daily-carousel.py')
+          p=importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(p)
+          assert p.public_ficha_available(camp['pdfUrl']), 'La ficha pública de Ocoa debe responder con bytes PDF'
+          current=read_receipts(Path.cwd())
+          if already_published(current,'carousel',day):
+              assert not ready_for_carousel(current,day)
+              print('Recibo real del carrusel del día: bloquea una segunda publicación.')
+          # Replay only in this isolated clone, never write back to main or contact Instagram.
+          for name in ['carousel-history.json','manual-publications.json']:
+              history=Path('automation')/name
+              rows=json.loads(history.read_text())
+              history.write_text(json.dumps([r for r in rows if receipt_day(r)!=day]))
+          reels=Path('automation/reel-history.json')
+          rows=json.loads(reels.read_text())
+          if not any(receipt_day(r)==day and r.get('instagramMediaId') for r in rows):
+              # A future daily slot is simulated; the source photos and PDF access are real.
+              rows.append({'publicationDate':day.isoformat(),'campId':'villa-altagracia','instagramMediaId':'TEST-ONLY-SYNTHETIC'})
+              reels.write_text(json.dumps(rows))
+              print('SIMULACIÓN AISLADA: recibo sintético del Reel para probar el slot, no es media real.')
+          receipts=read_receipts(Path.cwd())
+          assert ready_for_carousel(receipts,day)
+          assert 'jarabacoa' not in camp_order(['ocoa','jarabacoa','santiago'],[],day)
+          assert p.eligible_order(receipts,[],day,'ocoa')==['ocoa']
+          with patch.object(p,'local_day',return_value=day), patch.object(sys,'argv',['cloud-daily-carousel.py','--camp','ocoa','--publication-day',day.isoformat()]):
+              p.main()
+          result=json.loads(Path('automation/work/carousel-result.json').read_text())
+          assert result['campId']=='ocoa' and p.verify_candidate(result,receipts,day)
+          assert result['files']==list(p.PREFERRED_PHOTOS['ocoa'])
+          assert 'Rancho Arriba, San José de Ocoa' in result['caption'] and 'Comenta INFO' in result['caption']
+          assert 'tarifa final y disponibilidad' in result['caption'] and 'RD$' not in result['caption']
+          for path in result['outputs']:
+              with Image.open(path) as im:
+                  im.load()
+                  assert im.size==(1080,1350) and im.format=='JPEG'
+          # Replay already-confirmed and same-camp receipt scenarios independently.
+          for late in ({'format':'carousel','campId':'el-valle','publicationDate':day.isoformat(),'instagramMediaId':'TEST-ONLY'},
+                       {'format':'reel','campId':'ocoa','publicationDate':day.isoformat(),'instagramMediaId':'TEST-ONLY'},
+                       {'format':'reel','campId':'ocoa','publicationDate':'2026-12-23','instagramMediaId':'TEST-ONLY'}):
+              try:
+                  p.verify_candidate(result,receipts+[late],day)
+              except RuntimeError:
+                  pass
+              else:
+                  raise AssertionError('El recibo conflictivo debe bloquear el carrusel')
+          print('OCOA_ORIGINALES:', json.dumps(result['files']))
+          print('Ocoa: cuatro originales curados, ficha pública actual, INFO y bloqueos de duplicados válidos. Sin publicar.')
+          PY
