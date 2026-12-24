@@ -1,0 +1,38 @@
+name: ElevenLabs read-only entitlement check
+on:
+  push:
+    branches: [validation/elevenlabs-entitlements-readonly]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+    steps:
+      - name: Verify existing account and configured voice without generation
+        run: |
+          python3 - <<'PY'
+          import json,os,urllib.request,urllib.error
+          key=os.environ.get("ELEVENLABS_API_KEY")
+          assert key, "Existing ElevenLabs key unavailable"
+          def get(path):
+              request=urllib.request.Request("https://api.elevenlabs.io"+path,headers={"xi-api-key":key})
+              try:
+                  with urllib.request.urlopen(request,timeout=30) as r: return json.load(r)
+              except urllib.error.HTTPError as err:
+                  print("Read-only endpoint HTTP",err.code);return {}
+          s=get("/v1/user/subscription")
+          assert s,"Subscription not verified"
+          count,limit=s.get("character_count"),s.get("character_limit")
+          allowed={k:s.get(k) for k in ("tier","status","character_count","character_limit","next_character_count_reset_unix","can_extend_character_limit","allowed_to_extend_character_limit","max_credit_limit_extension","billing_period","character_refresh_period") if k in s}
+          if isinstance(count,int) and isinstance(limit,int):allowed["remaining_included"]=max(0,limit-count)
+          print("SUBSCRIPTION",json.dumps(allowed))
+          voice=get("/v1/voices/FGY2WhTYpPnrIDTdsKH5")
+          print("VOICE",json.dumps({"available":bool(voice),"name":voice.get("name"),"category":voice.get("category"),"languages":[{"language":v.get("language"),"model_id":v.get("model_id")} for v in voice.get("verified_languages",[]) if isinstance(v,dict) and v.get("language")=="es"]}))
+          models=get("/v1/models")
+          if isinstance(models,list):
+              print("TTS_MODEL",json.dumps([{"model_id":m.get("model_id"),"can_do_text_to_speech":m.get("can_do_text_to_speech"),"es_supported":any(l.get("language_id")=="es" for l in m.get("languages",[]))} for m in models if m.get("model_id")=="eleven_multilingual_v2"]))
+          print("Read-only checks only; no generation or credits consumed")
+          PY
