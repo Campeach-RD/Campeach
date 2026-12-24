@@ -12,11 +12,18 @@ jobs:
     if: github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    environment:
+      name: github-pages
     steps:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Preparar mismo cliente del programador existente
+        run: python -m pip install requests
       - name: Publicar una sola prueba y registrar confirmación
         env:
           ADMIN_TOKEN: ${{ secrets.CAMPEACH_ADMIN_API_TOKEN }}
-        run: python3 scripts/publish-oneoff-dots-carousel-20261224.py
+        run: python scripts/publish-oneoff-dots-carousel-20261224.py

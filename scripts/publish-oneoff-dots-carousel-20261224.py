@@ -3,6 +3,7 @@ import json, os, subprocess, tempfile, time, urllib.request
 from zoneinfo import ZoneInfo
 from pathlib import Path
 from urllib.error import HTTPError
+import requests
 
 row = json.loads("{\"date\":\"2026-12-24\",\"campId\":\"santiago\",\"files\":[\"1a-dGbTms27Zb34L6rJqTod-eBaMRxNeW\",\"1SbCfAtCjV8hG3RbQhiVV1Yc0HXcZD4x\",\"1LI7oEoYkhOgOSmQH6oIXqBDA9FyAJzyU\",\"1BVM77K2TC6FGxnMyUNQKKBozc0vKmqG3\"],\"outputs\":[\"public/carousels/2026-12-24-santiago-dots-trial-1.jpg\",\"public/carousels/2026-12-24-santiago-dots-trial-2.jpg\",\"public/carousels/2026-12-24-santiago-dots-trial-3.jpg\",\"public/carousels/2026-12-24-santiago-dots-trial-4.jpg\"],\"caption\":\"🏕️ Una noche frente a la presa: Santiago.\\n📍 Presa de Taveras, Santiago\\n\\nEn la Presa de Taveras hay piscina panorámica, hamacas y baños compartidos para camping. También hay opciones de glamping y restaurante con costo adicional. Confirma modalidad, tarifa final y disponibilidad con Campeach antes de viajar. Guarda la idea para tu próxima escapada. Comenta INFO y te enviamos la ficha por DM.\\n\\n#CampeachRD #CampingRD #RepublicaDominicana\",\"contentAngle\":\"experience\",\"strategyVersion\":\"2026-12-18-photo-editorial\",\"origin\":\"dots-test\"}")
 repo = "Campeach-RD/Campeach"
@@ -34,8 +35,13 @@ assert token, "Missing existing publisher authorization"
 payload=json.dumps({"campId":row["campId"],"imageUrls":urls,"caption":row["caption"]}, ensure_ascii=False).encode()
 request=urllib.request.Request("https://campeach-instagram.nomanychat.workers.dev/instagram/admin/publish-carousel", data=payload, headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"}, method="POST")
 # One call only. If transport/response fails, reconcile before any future retry.
-with urllib.request.urlopen(request, timeout=360) as response:
-    published=json.load(response)
+response = requests.post(request.full_url, headers={"Authorization":"Bearer "+token}, json={"campId":row["campId"],"imageUrls":urls,"caption":row["caption"]}, timeout=360)
+if not response.ok:
+    # No automatic retry; retain only compact server response for diagnosis.
+    print("PUBLISH_HTTP_STATUS="+str(response.status_code),flush=True)
+    print("PUBLISH_ERROR="+response.text[:400],flush=True)
+    response.raise_for_status()
+published=response.json()
 assert published.get("skipped") is False and published.get("campId")=="santiago" and str(published.get("mediaId","")).isdigit(), "No new confirmed carousel; do not repeat"
 row["instagramMediaId"]=str(published["mediaId"])
 row["publicImageUrls"]=urls
