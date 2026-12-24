@@ -1,0 +1,63 @@
+name: Validate private cinematic assets without publishing
+on:
+  push:
+    branches: [validation/private-cinematic-read-d25]
+permissions:
+  contents: read
+jobs:
+  read-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+      PYTHONPATH: scripts
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - name: Install read-only client and probe
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python -m pip install -r automation/requirements.txt
+      - name: Verify actual private assets and source ranges
+        run: |
+          python - <<'PY'
+          import hashlib, tempfile
+          from pathlib import Path
+          from datetime import date
+          from reel_cinematic_job import drive_session,get_bytes,VERIFIED_SHOTS,VERIFIED_SHOT_HASHES
+          from reel_cinematic_brief import make_brief
+          from content_receipts import read_receipts
+          from reel_opening_guard import source_rows
+          from reel_cinematic import probe
+          root=Path.cwd()
+          brief=make_brief(date(2026,12,25),read_receipts(root),source_rows(root),requested="monsenor")
+          assert brief["camp_id"]=="monsenor" and len(brief["scenes"])==6 and not brief["missing_body_roles"]
+          assert brief["scenes"][0]["spoken_text"]=="¿Te sentarías aquí todo el fin de semana?"
+          ids=["1SoDTjsfkkdV2-hUH1BaazVgL0SY4LvV4","1QkuoEoH2VXgqxn46R_O4Dgm-6Ht2qMnv","1T9nGupNyxshO_8a8S6xHCCwHS-NQxOR1","1T5UK0kQdpzWgf3U69IyBG-XbHBmQvq2z","1SIyTIaN5Mc4H7UXFt66VQhcawSfBhFld"]
+          assert [s["drive_file_id"] for s in brief["scenes"][1:]]==ids
+          session=drive_session()
+          with tempfile.TemporaryDirectory() as td:
+              p=Path(td)/"source.mp4"
+              def read(id_,sha):
+                  data=get_bytes(session,id_,500_000_000)
+                  assert hashlib.sha256(data).hexdigest()==sha
+                  p.write_bytes(data)
+                  return len(data),probe(p)
+              size,d=read("1x3BHr1DhB9fpzIIsyLcUUp3dE-E3QlYL","40eca84626e2b75e2eb989546b3b4878cde2087b93631a4b241d84bbcbfd4c80")
+              assert size==2105208
+              assert abs(float(d["format"]["duration"])-4)<0.1
+              assert not any(s["codec_type"]=="audio" for s in d["streams"])
+              print("Fresh private Flow opening: exact SHA, bytes, 4 seconds, no audio verified")
+              for s in brief["scenes"][1:]:
+                  fid=s["drive_file_id"]
+                  assert s["video_sha256"]==VERIFIED_SHOT_HASHES[fid]
+                  lo,hi=VERIFIED_SHOTS["monsenor"][fid][s["shot_role"]]
+                  assert lo<=s["source_start"]<s["max_source_end"]<=hi
+                  size,d=read(fid,s["video_sha256"])
+                  assert float(d["format"]["duration"])>=hi
+                  print(s["shot_role"],"exact SHA, actual duration and planned range verified",s["source_start"],s["max_source_end"])
+          print("Five verified real sources; no generated voice or music, no rendering, no staging, no READY, no publication.")
+          PY
