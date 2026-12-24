@@ -100,6 +100,7 @@ jobs:
           python -m unittest discover -s scripts -p test_reel_storytelling.py
           python -m unittest discover -s scripts -p 'test_reel_cinematic*.py'
           python -m unittest discover -s scripts -p test_publication_support.py
+          python -m unittest discover -s scripts -p test_daily_reservations.py
       - name: Producir y validar Reel
         if: steps.slot.outputs.produce == 'true'
         env:
@@ -188,10 +189,12 @@ jobs:
           set -euo pipefail
           python - <<'PY'
           import json, os
-          from datetime import datetime, timezone
+          from datetime import date, datetime, timezone
           from pathlib import Path
           import requests
           from publication_support import verify_reel_publication
+          from daily_reservations import (AlreadyPublished, acquire_claim, remote_snapshot, verify_claim,
+                                          record_confirmed_receipt)
 
           root = Path.cwd()
           result = json.loads((root / "automation/work/result.json").read_text(encoding="utf-8"))
@@ -224,6 +227,17 @@ jobs:
               payload["isAiGenerated"] = True
           elif ai is not False or result.get("flowUsed") is True:
               raise RuntimeError("Contenido generado sin divulgación nativa verificada")
+          # Every Reel, cinematic or otherwise, claims its exact camp on main
+          # before contacting Meta. A late Carousel fallback cannot collide.
+          day=date.fromisoformat(os.environ["PUBLICATION_DAY"])
+          try:
+              acquire_claim(root,day,"reel",result["campId"])
+              snapshot=remote_snapshot(root,day)
+              verify_claim(snapshot.reservation,snapshot.receipts,day,"reel",result["campId"])
+          except AlreadyPublished:
+              print("Ya existe un recibo confirmado del Reel de hoy; no se vuelve a publicar.")
+              raise SystemExit(0)
+          verify_reel_publication(result,datetime.now(timezone.utc),os.environ["GITHUB_EVENT_NAME"],os.environ["PUBLICATION_DAY"])
           response = requests.post(
               os.environ["CAMPEACH_WORKER_URL"] + "/instagram/admin/publish-reel",
               headers={"Authorization": f"Bearer {os.environ['CAMPEACH_ADMIN_API_TOKEN']}"},
@@ -234,15 +248,20 @@ jobs:
           published = response.json()
           result["videoUrl"] = os.environ["VIDEO_URL"]
           result["instagramMediaId"] = published["mediaId"]
+          # Persist evidence first. Concurrent history/claim changes retry the
+          # exact confirmed receipt via Git CAS, never a second Meta submission.
+          (root/"automation/work/confirmed-reel-receipt.json").write_text(
+              json.dumps({"result":result,"workerResponse":published},ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+          if published.get("campId") and normalize_id(published["campId"])!=normalize_id(result["campId"]):
+              raise RuntimeError("El Worker confirmó otro campamento; conservar recibo para revisión")
+          record_confirmed_receipt(root,day,"reel",result)
           print(f"Instagram confirmó media ID: {published['mediaId']}")
-          history = [item for item in history if item.get("idempotencyKey") != result["idempotencyKey"]]
-          history.append(result)
-          history_path.write_text(json.dumps(history, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
           PY
-          git add automation/reel-history.json
-          git stash push --include-untracked --keep-index -m "reel-temporales" >/dev/null || true
-          if ! git diff --cached --quiet; then
-            git commit -m "Registra Reel diario ($PUBLICATION_DAY)"
-            git pull --rebase origin main
-            git push origin HEAD:main
-          fi
+      - name: Conservar recibo confirmado si falla el registro
+        if: failure() && steps.slot.outputs.produce == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: reel-recibo-confirmado-rescate
+          retention-days: 3
+          if-no-files-found: ignore
+          path: automation/work/confirmed-reel-receipt.json

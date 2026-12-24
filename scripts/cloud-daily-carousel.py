@@ -10,8 +10,11 @@ import unicodedata
 
 from pathlib import Path
 from content_strategy import camp_order, local_day
-from content_receipts import (canonical_camp, order_new_destinations, read_receipts, ready_for_carousel, receipt_day)
+from content_receipts import (already_published, canonical_camp, order_new_destinations, read_receipts,
+                              ready_for_carousel, receipt_day)
 from carousel_editorial import render_slide, exact_crop, editorial, KNOWN
+from daily_reservations import (AlreadyPublished, ClaimConflict, acquire_claim, empty_reservation,
+                               load_local_reservation, remote_snapshot, validate_reservation, verify_claim)
 
 from google.auth.transport.requests import AuthorizedSession
 from google.oauth2 import service_account
@@ -115,7 +118,7 @@ def original_candidate(camp, name):
         return bool(re.fullmatch(r"P[0-9]+\.JPG", name, re.I))
     return True
 
-def generate(client, camps, history, catalog, stamp, *, ficha_available=public_ficha_available):
+def generate(client, camps, history, catalog, stamp, *, ficha_available=public_ficha_available, claim_candidate=None):
     if any(r.get("date") == stamp and r.get("instagramMediaId") for r in history):
         raise ValueError(f"Ya hay un carrusel registrado para {stamp}")
     for camp in camps:
@@ -152,6 +155,9 @@ def generate(client, camps, history, catalog, stamp, *, ficha_available=public_f
         if len(assets) < 4:
             print(f"{camp}: no hay 4 originales nuevos de calidad")
             continue
+        if claim_candidate is not None and not claim_candidate(camp):
+            print(f"{camp}: otro flujo reservó este campamento; se busca otro original válido")
+            continue
         plan = editorial(camp, data["name"], data["location"])
         OUTPUT.mkdir(parents=True, exist_ok=True)
         outputs = []
@@ -170,13 +176,27 @@ def merge_manual_photo_history(history, receipts):
               and row.get("format") == "carousel" and row.get("files")]
     return sorted(list(history) + extras, key=lambda row: receipt_day(row) or date.min)
 
-def eligible_order(receipts, history, day, requested=""):
-    if not ready_for_carousel(receipts, day):
+def eligible_order(receipts, history, day, requested="", *, reservation=None,
+                   planned_reel=None, allow_without_reel=False):
+    state=validate_reservation(reservation if reservation is not None else empty_reservation(day),day)
+    ready=ready_for_carousel(receipts,day)
+    if already_published(receipts,"carousel",day) or (not ready and not allow_without_reel):
         return []
-    order = order_new_destinations(camp_order(PRIORITY, history, day), receipts, day)
+    order=order_new_destinations(camp_order(PRIORITY,history,day),receipts,day)
+    claims=state["claims"]
+    own, other=claims.get("carousel"),claims.get("reel")
+    if other:
+        order=[c for c in order if c!=other]
+    elif not ready and not own and planned_reel:
+        # Prefer preserving an existing reviewed cinematic plan, even before
+        # a Reel claim/receipt exists. An immutable claim still gates actual POST.
+        order=[c for c in order if c!=canonical_camp(planned_reel)]
+    if own:
+        order=[c for c in order if c==own]
     return [requested] if requested and requested in order else ([] if requested else order)
 
-def verify_candidate(result, receipts, day):
+def verify_candidate(result, receipts, day, *, reservation=None,
+                     allow_without_reel=False, require_reservation=False):
     # A remote receipt gate immediately before the actual Worker call also rejects
     # previously rendered legacy assets, stale local dates and late duplicate receipts.
     camp = result.get("campId")
@@ -184,8 +204,12 @@ def verify_candidate(result, receipts, day):
         raise RuntimeError("Carrusel antiguo o de fecha distinta")
     if camp not in PRIORITY or camp not in order_new_destinations(camp_order(PRIORITY, [], day), receipts, day):
         raise RuntimeError("Campamento no habilitado o repetido hoy/ayer")
-    if not ready_for_carousel(receipts, day):
-        raise RuntimeError("Falta el Reel diario confirmado o ya hay carrusel")
+    if already_published(receipts,"carousel",day):
+        raise RuntimeError("Ya existe carrusel confirmado")
+    if not ready_for_carousel(receipts,day) and not allow_without_reel:
+        raise RuntimeError("Falta el Reel diario confirmado")
+    if require_reservation or allow_without_reel:
+        verify_claim(reservation if reservation is not None else empty_reservation(day),receipts,day,"carousel",camp)
     paths = [f"public/carousels/{day.isoformat()}-{camp}-{n:02}.jpg" for n in range(1,5)]
     if result.get("outputs") != paths or len(set(result.get("files") or [])) != 4:
         raise RuntimeError("El carrusel editorial necesita cuatro archivos originales y cuatro láminas")
@@ -195,6 +219,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--camp", default="")
     parser.add_argument("--publication-day", required=True)
+    parser.add_argument("--reserve", action="store_true")
+    parser.add_argument("--allow-without-reel", action="store_true", help="Solo intento final y con reserva atómica")
     args = parser.parse_args()
     if args.camp and args.camp not in PRIORITY:
         raise ValueError(f"Campamento no permitido: {args.camp}")
@@ -203,13 +229,35 @@ def main():
     day = local_day()
     if args.publication_day != day.isoformat():
         raise ValueError("La ventana del carrusel ya no corresponde a hoy")
-    receipts = read_receipts(ROOT)
-    history = merge_manual_photo_history(history, receipts)
-    order = eligible_order(receipts, history, day, args.camp)
+    if args.allow_without_reel and not args.reserve:
+        raise ValueError("El intento sin Reel necesita una reserva atómica")
+    if args.reserve:
+        snapshot=remote_snapshot(ROOT,day)
+        receipts,reservation,planned=snapshot.receipts,snapshot.reservation,snapshot.planned_reel
+    else:
+        receipts=read_receipts(ROOT)
+        reservation=load_local_reservation(ROOT,day)
+        planned=None
+    history=merge_manual_photo_history(history,receipts)
+    order=eligible_order(receipts,history,day,args.camp,reservation=reservation,
+                         planned_reel=planned,allow_without_reel=args.allow_without_reel)
     if not order:
         raise RuntimeError("Falta el Reel diario confirmado, el carrusel ya salió o no hay destinos sin publicación hoy ni ayer")
-    result = generate(session(), order, history, catalog, day.isoformat())
-    verify_candidate(result, receipts, day)
+    def claim_candidate(camp):
+        try:
+            acquire_claim(ROOT,day,"carousel",camp)
+            return True
+        except AlreadyPublished:
+            raise
+        except ClaimConflict:
+            return False
+    result=generate(session(),order,history,catalog,day.isoformat(),
+                    claim_candidate=claim_candidate if args.reserve else None)
+    if args.reserve:
+        snapshot=remote_snapshot(ROOT,day)
+        receipts,reservation=snapshot.receipts,snapshot.reservation
+    verify_candidate(result,receipts,day,reservation=reservation,
+                     allow_without_reel=args.allow_without_reel,require_reservation=args.reserve)
     write_json(WORK / "carousel-result.json", result)
 
 if __name__ == "__main__":
