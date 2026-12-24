@@ -68,6 +68,8 @@ def pointer_matches(record, declared):
     visual=declared.get("visualHashes")
     if not isinstance(visual,list) or len(visual)<2 or not all(isinstance(h,str) and SHA_RE.fullmatch(h) for h in visual):
         raise ValueError("READY pointer lacks actual opening frame fingerprints")
+    if visual!=record["visualHashes"]:
+        raise ValueError("READY frame fingerprints differ from measured opening")
 
 def close_hash(a,b):
     if not isinstance(a,str) or not isinstance(b,str) or not SHA_RE.fullmatch(a) or not SHA_RE.fullmatch(b):
@@ -122,11 +124,13 @@ def check_unique(candidate,history,pending=()):
         if same_opening(candidate,other) or requested & fingerprints(other):
             raise ValueError("Opening duplicates another READY package")
 
-def body_reuse(source_id,start,end,history):
+def body_reuse(source_id,start,end,history,source_sha=None):
     """Treat older whole-file receipts with no exact ranges as unknown/reused."""
     for row in history:
-        ranges=[r for r in row.get("sceneSourceRanges",[]) if r.get("sourceId")==source_id]
-        if source_id in row.get("files",[]) and not ranges:
+        ranges=[r for r in row.get("sceneSourceRanges",[]) if r.get("sourceId")==source_id or (source_sha and r.get("sourceSha256")==source_sha)]
+        known_hashes=row.get("sourceHashes") or {}
+        prior_alias=bool(source_sha and source_sha in known_hashes.values())
+        if (source_id in row.get("files",[]) or prior_alias) and not ranges:
             return "historical-source-range-unknown"
         for r in ranges:
             if not all(isinstance(r.get(k),(float,int)) and math.isfinite(r[k]) for k in ("start","end")) or r["end"]<=r["start"]:
@@ -141,11 +145,12 @@ def check_body_unique(plan,history):
         if clip.get("source_kind")!="drive-original":continue
         sid=clip["drive_file_id"]; start=float(clip.get("source_start",0))
         end=start+float(clip["duration"])*float(clip.get("playback_rate",1))
-        reason=body_reuse(sid,start,end,history)
+        sha=clip.get("video_sha256")
+        reason=body_reuse(sid,start,end,history,sha)
         if reason: raise ValueError(f"Body shot freshness not established: {reason}")
-        if any(sid==other["sourceId"] and min(end,other["end"])>max(start,other["start"])-.10 for other in used_now):
+        if any((sid==other["sourceId"] or (sha and sha==other.get("sourceSha256"))) and min(end,other["end"])>max(start,other["start"])-.10 for other in used_now):
             raise ValueError("Body shot overlaps another scene in this reel")
-        used_now.append({"sourceId":sid,"start":start,"end":end})
+        used_now.append({"sourceId":sid,"sourceSha256":sha,"start":start,"end":end})
 
 def source_rows(root):
     """Read all confirmed and explicitly seeded opening provenance; no writes."""
@@ -158,6 +163,10 @@ def source_rows(root):
     seed=base/"used-cinematic-openings.json"
     if seed.exists(): rows.extend(json.loads(seed.read_text(encoding="utf-8")))
     else: raise ValueError("Known opening exclusion ledger missing")
+    # Metadata-only hashes for historical originals, collected from authorized
+    # read-only Drive metadata. They permit detecting re-upload aliases.
+    used=base/"known-used-real-source-hashes.json"
+    if used.exists(): rows.extend(json.loads(used.read_text(encoding="utf-8")))
     return rows
 
 def pending_rows(root,current_pointer):
