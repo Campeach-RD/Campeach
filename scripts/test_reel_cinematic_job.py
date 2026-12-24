@@ -2,7 +2,7 @@ import json, tempfile, unittest
 from pathlib import Path
 from unittest.mock import patch
 from reel_cinematic_job import (load_pointer,check_package,check_receipts,check_ranges,
-                                 pointer_for,stage_assets,sha_bytes,make_result,VERIFIED_SHOTS)
+                                 pointer_for,stage_assets,sha_bytes,make_result,VERIFIED_SHOTS,ensure_ai_disclosure)
 D="2026-12-24"
 C="villa-altagracia"
 V="1Od_B2C7x-n-gAi8uT7jglcBzuC7O_kOX"
@@ -28,12 +28,23 @@ class JobTests(unittest.TestCase):
             for c in ("ocoa","jarabacoa","monsenor"):
                 with self.assertRaisesRegex(ValueError,"eligible"):
                     load_pointer(p,D,c)
-    def test_no_flow_without_native_disclosure(self):
+    def test_flow_requires_explicit_declaration_context_and_native_disclosure(self):
         pack=package(); pack["mode"]="flow-cinematic"
-        with self.assertRaisesRegex(ValueError,"AI disclosure"):
+        with self.assertRaisesRegex(ValueError,"explicitly"):
             check_package(pack,POINTER,D)
-        pack=package(); pack["scenes"][0]["source_kind"]="google-flow"
-        with self.assertRaisesRegex(ValueError,"AI footage"):
+        pack=package();pack.update(mode="flow-cinematic",containsGeneratedOpening=True)
+        pack["scenes"][0]["source_kind"]="google-flow"
+        with self.assertRaisesRegex(ValueError,"authorized"):
+            check_package(pack,POINTER,D)
+        pack["scenes"][0].update(illustrative=True,location_claim=False,flow_context_reviewed=True,
+            approved_asset_id="flow-reviewed-opening",flow_drive_file_id="1flow_prepared_actual_asset")
+        check_package(pack,POINTER,D)
+        with self.assertRaisesRegex(ValueError,"disclosure version"):
+            ensure_ai_disclosure(pack,lambda:{"reelAiDisclosureVersion":"old"})
+        ensure_ai_disclosure(pack,lambda:{"reelAiDisclosureVersion":"2026-12-24-v1"})
+        ensure_ai_disclosure(package(),lambda:self.fail("Real footage must not call health"))
+        pack["scenes"].append(dict(pack["scenes"][0]))
+        with self.assertRaisesRegex(ValueError,"authorized"):
             check_package(pack,POINTER,D)
     def test_scope_id_role_review(self):
         self.assertEqual(check_package(package(),POINTER,D)["camp_id"],C)
@@ -66,11 +77,16 @@ class JobTests(unittest.TestCase):
             check_ranges({"clips":[c]})
     def test_publisher_contract(self):
         c=dict(scene(),spoken_text="Campamento",duration=4)
-        p={"camp_id":C,"clips":[c],"duration":4}
+        p={"camp_id":C,"clips":[c],"duration":4,"requires_ai_disclosure":False}
         with patch("reel_cinematic_job.filehash",return_value="b"*64):
             result=make_result(p,package(),D,Path("output.mp4"))
         self.assertEqual(result["idempotencyKey"],"reel:"+D)
         self.assertEqual(result["output"],f"public/reels/{D}-{C}.mp4")
         self.assertFalse(result["flowUsed"])
         self.assertFalse(result["requiresAIDisclosure"])
+        p["requires_ai_disclosure"]=True
+        with patch("reel_cinematic_job.filehash",return_value="b"*64):
+            result=make_result(p,package(),D,Path("output.mp4"))
+        self.assertTrue(result["flowUsed"])
+        self.assertEqual(result["nativeDisclosureVersion"],"2026-12-24-v1")
 if __name__=="__main__": unittest.main()
