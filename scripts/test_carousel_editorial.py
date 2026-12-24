@@ -91,7 +91,7 @@ class Tests(unittest.TestCase):
     def test_generation_requires_vetted_destinations(self):
         drive=Drive()
         with self.assertRaisesRegex(RuntimeError, 'ficha pública'):
-            pipeline.generate(drive, ['ocoa','jarabacoa','bonao','hato-mayor'], [],
+            pipeline.generate(drive, ['jarabacoa','bonao','hato-mayor'], [],
                 {'camps': [{'id':'ocoa','name':'Ocoa','location':'Rancho Arriba','pdfUrl':'valid'}]},
                 '2026-12-24', ficha_available=lambda _: True)
         self.assertEqual(drive.read, [])
@@ -115,9 +115,64 @@ class Tests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 pipeline.verify_candidate(result,[reel,late],day)
         for invalid in (dict(result,strategyVersion="legacy"), dict(result,files=["a"]*4),
-                        dict(result,date="2026-12-23"), dict(result,campId="ocoa")):
+                        dict(result,date="2026-12-23"), dict(result,campId="jarabacoa")):
             with self.assertRaises(RuntimeError):
                 pipeline.verify_candidate(invalid,[reel],day)
+
+    def test_restored_ocoa_is_eligible_only_after_pdf_repair_and_never_duplicates(self):
+        day=date(2026,12,24)
+        reel={"format":"reel","receiptSource":"reel-history.json","campId":"el-valle",
+              "publicationDate":day.isoformat(),"instagramMediaId":"synthetic-test-reel"}
+        result={"date":day.isoformat(),"campId":"ocoa","strategyVersion":pipeline.STRATEGY,
+                "outputs":[f"public/carousels/{day.isoformat()}-ocoa-{n:02}.jpg" for n in range(1,5)],
+                "files":["a","b","c","d"]}
+        self.assertEqual(pipeline.eligible_order([reel],[],day,"ocoa"),["ocoa"])
+        self.assertTrue(pipeline.verify_candidate(result,[reel],day))
+        for receipt in (
+            {"format":"reel","campId":"ocoa","publicationDate":"2026-12-23","instagramMediaId":"prior"},
+            {"format":"carousel","campId":"ocoa","publicationDate":day.isoformat(),"instagramMediaId":"existing"},
+            {"format":"reel","campId":"ocoa","publicationDate":day.isoformat(),"instagramMediaId":"existing"},
+        ):
+            self.assertEqual(pipeline.eligible_order([reel,receipt],[],day,"ocoa"),[])
+            with self.assertRaises(RuntimeError):
+                pipeline.verify_candidate(result,[reel,receipt],day)
+        previous=date(2026,12,23)
+        self.assertEqual(pipeline.eligible_order([dict(reel,publicationDate=previous.isoformat())],[],previous,"ocoa"),[])
+        self.assertFalse(pipeline.original_candidate('ocoa','Copia de P1040225 (1).JPG'))
+        self.assertFalse(pipeline.original_candidate('ocoa','reel-final.jpg'))
+        self.assertTrue(pipeline.original_candidate('ocoa','P1040225 (1).JPG'))
+        self.assertTrue(pipeline.original_candidate('ocoa','20250119_124801.jpg'))
+
+    def test_ocoa_prefers_camera_originals_and_skips_copies(self):
+        ids=pipeline.PREFERRED_PHOTOS['ocoa']
+        class OcoaDrive:
+            def __init__(self): self.read=[]
+            def get(self,url,params,timeout):
+                if params.get('q'):
+                    root=params['q'].split("'")[1]
+                    if root==pipeline.FOLDERS['ocoa']:
+                        return Response([item('O','Fotos','application/vnd.google-apps.folder')])
+                    if root=='O':
+                        return Response([item('copy','Copia de P1040225 (1).JPG'),item('export','000 social export.jpg')]
+                            +[item(id_,f'P1040{n} (1).JPG') for n,id_ in enumerate(reversed(ids))])
+                    return Response([])
+                id_=url.split('/')[-1].split('?')[0]
+                self.read.append(id_)
+                data=BytesIO()
+                im=Image.new('RGB',(1800,2200))
+                im.getexif()[271]='Panasonic'; im.getexif()[272]='DMC-G7'
+                im.save(data,'JPEG',exif=im.getexif())
+                return Response(content=data.getvalue())
+        drive=OcoaDrive()
+        with TemporaryDirectory() as folder, patch.object(pipeline,'ROOT',Path(folder)), patch.object(pipeline,'OUTPUT',Path(folder)/'public'):
+            result=pipeline.generate(drive,['ocoa'],[],
+                {'camps':[{'id':'ocoa','name':'Ocoa','location':'Rancho Arriba','pdfUrl':'verified'}]},
+                '2026-12-24', ficha_available=lambda url: True)
+            self.assertEqual(result['files'],list(ids))
+            self.assertEqual(drive.read,list(ids))
+            self.assertIn('río y cascada cercanos',result['caption'])
+            self.assertIn('tarifa final y disponibilidad',result['caption'])
+            self.assertNotIn('RD$',result['caption'])
 
     def test_manual_carousel_receipt_excludes_recent_originals(self):
         drive=Drive()
