@@ -120,7 +120,7 @@ jobs:
           import requests
           from scripts.publication_support import carousel_target, carousel_due, media_url, reel_publication_day
           from scripts.content_receipts import read_git_receipts
-          from scripts.daily_reservations import read_git_reservation
+          from scripts.daily_reservations import read_git_reservation, record_confirmed_receipt
           spec = importlib.util.spec_from_file_location("carousel_pipeline", "scripts/cloud-daily-carousel.py")
           pipeline = importlib.util.module_from_spec(spec)
           spec.loader.exec_module(pipeline)
@@ -173,9 +173,13 @@ jobs:
                       if not published.get("mediaId"):
                           raise RuntimeError(f"Meta no devolvió mediaId: {published}")
                       result["instagramMediaId"] = published["mediaId"]
-                      history = [item for item in history if item.get("date") != result["date"]]
-                      history.append(result)
-                      path.write_text(json.dumps(history, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                      # Preserve the accepted Meta ID before attempting the Git
+                      # CAS. A history race retries only that CAS, never POST.
+                      Path("automation/work/confirmed-carousel-receipt.json").write_text(
+                          json.dumps({"result":result,"workerResponse":published},ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+                      if published.get("campId") and pipeline.canonical_camp(published["campId"])!=pipeline.canonical_camp(result["campId"]):
+                          raise RuntimeError("El Worker confirmó otro campamento; conservar recibo para revisión")
+                      record_confirmed_receipt(Path.cwd(),dt.date.fromisoformat(result["date"]),"carousel",result)
                       print(json.dumps(published, ensure_ascii=False))
                       break
                   detail = response.text[:1000]
@@ -190,10 +194,11 @@ jobs:
               print(f"Intento {attempt} falló; reintentando en {wait} segundos: {last_error}")
               time.sleep(wait)
           PY
-          git add automation/carousel-history.json
-          git commit -m "Registra carrusel confirmado ($PUBLICATION_DAY)"
-          for attempt in 1 2 3; do
-            git pull --rebase origin main
-            if git push origin HEAD:main; then exit 0; fi
-          done
-          exit 1
+      - name: Conservar recibo confirmado si falla el registro
+        if: failure() && steps.slot.outputs.produce == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: carrusel-recibo-confirmado-rescate
+          retention-days: 3
+          if-no-files-found: ignore
+          path: automation/work/confirmed-carousel-receipt.json

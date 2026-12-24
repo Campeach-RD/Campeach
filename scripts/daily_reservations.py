@@ -144,19 +144,22 @@ def verify_claim(reservation,rows,day,fmt,camp):
     proposed_claim(state,rows,day,fmt,camp)
     return True
 
-def _claim_commit(repo,base,day,reservation):
+def _blob_commit(repo,base,path,raw,message):
     # A separate temporary index preserves all untracked renders and the runner's
-    # own working tree/HEAD. Only this JSON blob is added to the fresh main tree.
-    raw=(json.dumps(reservation,sort_keys=True,ensure_ascii=False,indent=2)+"\n").encode()
+    # working tree/HEAD. Only this exact JSON blob is added to the fresh main tree.
     blob=_git(repo,"hash-object","-w","--stdin",data=raw).decode().strip()
     with tempfile.TemporaryDirectory(prefix="camp-claim-") as temp:
         env={**os.environ,"GIT_INDEX_FILE":str(Path(temp)/"index"),
              "GIT_AUTHOR_NAME":"Campeach Automation","GIT_AUTHOR_EMAIL":"campingsrd@gmail.com",
              "GIT_COMMITTER_NAME":"Campeach Automation","GIT_COMMITTER_EMAIL":"campingsrd@gmail.com"}
         _git(repo,"read-tree",base,env=env)
-        _git(repo,"update-index","--add","--cacheinfo",f"100644,{blob},{reservation_path(day)}",env=env)
+        _git(repo,"update-index","--add","--cacheinfo",f"100644,{blob},{path}",env=env)
         tree=_git(repo,"write-tree",env=env).decode().strip()
-        return _git(repo,"commit-tree",tree,"-p",base,"-m",f"Reserva editorial diaria ({_day(day)})",env=env).decode().strip()
+        return _git(repo,"commit-tree",tree,"-p",base,"-m",message,env=env).decode().strip()
+
+def _claim_commit(repo,base,day,reservation):
+    raw=(json.dumps(reservation,sort_keys=True,ensure_ascii=False,indent=2)+"\n").encode()
+    return _blob_commit(repo,base,reservation_path(day),raw,f"Reserva editorial diaria ({_day(day)})")
 
 def _push_commit(repo,commit):
     # Never force or reset main; a concurrent writer makes this push non-fast-forward.
@@ -187,3 +190,52 @@ def acquire_claim(repo,day,fmt,camp,max_attempts=6):
     snap=remote_snapshot(repo,day)
     verify_claim(snap.reservation,snap.receipts,day,fmt,camp)
     return snap.reservation
+
+def _confirmed_matches(rows,day,fmt,camp,media_id):
+    existing=[row for row in rows if row.get("format")==fmt
+              and receipt_day(row)==day and row.get("instagramMediaId")]
+    if not existing:
+        return False
+    if all(str(row["instagramMediaId"])==str(media_id)
+           and canonical_camp(row.get("campId") or "")==camp for row in existing):
+        return True
+    raise ClaimConflict("Otro recibo confirmado ya existe para el formato de hoy; conservar evidencia, no sobrescribir")
+
+def record_confirmed_receipt(repo,day,fmt,result,max_attempts=8):
+    """Persist the exact successful Worker result, not a second API submission.
+
+    Append only, on a fresh immutable main tree. Both formats may finish at
+    once; a competing claim or receipt commit rejects a stale push and is
+    preserved by retry. An already-recorded matching media ID is idempotent.
+    """
+    day=_day(day)
+    if fmt not in FORMATS or not isinstance(result,dict):
+        raise ValueError("Formato o recibo inválido")
+    camp=_camp(result.get("campId"))
+    media_id=result.get("instagramMediaId")
+    if not isinstance(media_id,str) or not media_id or receipt_day(result)!=day:
+        raise ValueError("El recibo debe contener ID de Instagram y fecha local exacta")
+    path=f"automation/{fmt}-history.json"
+    for attempt in range(max_attempts):
+        try:
+            snap=remote_snapshot(repo,day)
+        except (OSError,subprocess.CalledProcessError):
+            if attempt+1==max_attempts:
+                raise RuntimeError("No se pudo registrar el recibo confirmado en main; se conserva el diagnóstico")
+            time.sleep(min(.5*(attempt+1),2));continue
+        if _confirmed_matches(snap.receipts,day,fmt,camp,media_id):
+            return False
+        verify_claim(snap.reservation,snap.receipts,day,fmt,camp)
+        history=_read_git_json(repo,snap.commit,path)
+        if not isinstance(history,list):
+            raise ValueError("Historial confirmado inválido; no sobrescribir")
+        # Do not delete even render-only or older receipt rows.
+        raw=(json.dumps([*history,result],ensure_ascii=False,indent=2)+"\n").encode()
+        commit=_blob_commit(repo,snap.commit,path,raw,f"Registra {fmt} confirmado ({day})")
+        if _push_commit(repo,commit):
+            return True
+        time.sleep(min(.5*(attempt+1),2))
+    snap=remote_snapshot(repo,day)
+    if _confirmed_matches(snap.receipts,day,fmt,camp,media_id):
+        return False
+    raise RuntimeError("Recibo confirmado no quedó en main tras reintentos; se conserva el diagnóstico, no volver a publicar")

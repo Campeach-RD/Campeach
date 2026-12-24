@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from daily_reservations import (AlreadyPublished,ClaimConflict,acquire_claim,empty_reservation,
     final_carousel_attempt,load_local_reservation,planned_reel_from_git,proposed_claim,read_git_reservation,
+    record_confirmed_receipt,
     remote_snapshot,reservation_path,validate_reservation,verify_claim)
 import daily_reservations as reservations
 
@@ -159,6 +160,61 @@ class GitCasTests(unittest.TestCase):
         snap=remote_snapshot(self.b,DAY)
         with self.assertRaises(AlreadyPublished):
             verify_claim(snap.reservation,snap.receipts,DAY,"carousel","ocoa")
+
+    def test_both_confirmed_receipts_race_preserves_old_rows_and_claims(self):
+        older_reel={"publicationDate":"2026-12-23","campId":"monsenor","instagramMediaId":"TEST-old-reel","idempotencyKey":"reel:2026-12-23"}
+        old_draft={"date":"2026-12-24","campId":"santiago","files":["old-original"]}
+        (self.a/"automation/reel-history.json").write_text(json.dumps([older_reel]))
+        (self.a/"automation/carousel-history.json").write_text(json.dumps([old_draft]))
+        self.git(self.a,"add","automation")
+        self.git(self.a,"commit","-m","TEST old receipt and draft")
+        self.git(self.a,"push","origin","main")
+        acquire_claim(self.a,DAY,"reel","ocoa")
+        acquire_claim(self.b,DAY,"carousel","el-valle")
+        reel={"campId":"ocoa","publicationDate":DAY.isoformat(),"instagramMediaId":"TEST-actual-reel",
+              "idempotencyKey":f"reel:{DAY}","caption":"INFO"}
+        carousel={"campId":"el-valle","date":DAY.isoformat(),"instagramMediaId":"TEST-actual-carousel",
+                  "files":["a","b","c","d"],"caption":"INFO"}
+        barrier=threading.Barrier(2,timeout=15)
+        original=reservations._push_commit
+        count={};lock=threading.Lock()
+        def race_push(repo,commit):
+            with lock:
+                key=str(repo);count[key]=count.get(key,0)+1;first=count[key]==1
+            if first: barrier.wait()
+            return original(repo,commit)
+        with patch.object(reservations,"_push_commit",side_effect=race_push):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                a=pool.submit(record_confirmed_receipt,self.a,DAY,"reel",reel)
+                b=pool.submit(record_confirmed_receipt,self.b,DAY,"carousel",carousel)
+                self.assertTrue(a.result(timeout=30))
+                self.assertTrue(b.result(timeout=30))
+        self.assertTrue(any(n>=2 for n in count.values()),"One stale writer must retry")
+        snap=remote_snapshot(self.a,DAY)
+        self.assertEqual(snap.reservation["claims"],{"reel":"ocoa","carousel":"el-valle"})
+        self.assertEqual(json.loads(self.git(self.a,"show",f"{snap.commit}:automation/reel-history.json")),[older_reel,reel])
+        self.assertEqual(json.loads(self.git(self.a,"show",f"{snap.commit}:automation/carousel-history.json")),[old_draft,carousel])
+        before=snap.commit
+        self.assertFalse(record_confirmed_receipt(self.b,DAY,"reel",reel))
+        self.assertFalse(record_confirmed_receipt(self.b,DAY,"carousel",carousel))
+        self.assertEqual(remote_snapshot(self.a,DAY).commit,before)
+        with self.assertRaises(ClaimConflict):
+            record_confirmed_receipt(self.b,DAY,"reel",dict(reel,instagramMediaId="TEST-different-id"))
+
+    def test_receipt_uncertain_push_response_is_verified_not_republished(self):
+        acquire_claim(self.a,DAY,"carousel","ocoa")
+        receipt={"campId":"ocoa","date":DAY.isoformat(),"instagramMediaId":"TEST-actual-media"}
+        original=reservations._push_commit
+        calls=[]
+        def uncertain(repo,commit):
+            calls.append(commit)
+            self.assertTrue(original(repo,commit))
+            return False  # remote accepted, but runner lost the push response
+        with patch.object(reservations,"_push_commit",side_effect=uncertain):
+            self.assertFalse(record_confirmed_receipt(self.a,DAY,"carousel",receipt))
+        self.assertEqual(len(calls),1)
+        snap=remote_snapshot(self.b,DAY)
+        self.assertEqual([r["instagramMediaId"] for r in snap.receipts],["TEST-actual-media"])
 
     def test_ready_pointer_preference_and_missing_ledger(self):
         # A READY pointer is only an avoidance preference: no synthetic receipt.
