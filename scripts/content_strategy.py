@@ -9,16 +9,18 @@ def local_day():
     return datetime.now(ZoneInfo("America/Santo_Domingo")).date()
 
 
-# Keep customer-facing PDF promises out of automated posts until the source is repaired.
-# Ocoa's configured PDF returns 404. Jarabacoa is still in relocation.
-# Explicit/manual requests are handled outside this daily selection function.
-DAILY_HOLD = {"ocoa", "jarabacoa"}
+# Jarabacoa remains in relocation. Ocoa's replacement PDF and reply path
+# were restored Dec 24; retain the historic hold for earlier receipt replays.
+DAILY_HOLD = {"jarabacoa"}
+OCOA_PDF_HOLD_START = date(2026, 12, 22)
+OCOA_PDF_RESTORED = date(2026, 12, 24)
 
 
 def camp_order(priority, history, day=None):
     day = day or local_day()
-    if day >= date(2026, 12, 22):
-        priority = [camp for camp in priority if camp not in DAILY_HOLD]
+    if day >= OCOA_PDF_HOLD_START:
+        holds = DAILY_HOLD | ({"ocoa"} if day < OCOA_PDF_RESTORED else set())
+        priority = [camp for camp in priority if camp not in holds]
     if not priority:
         raise ValueError("No hay destinos habilitados para la publicación diaria")
     # Keep proven destinations in the mix without excluding discovery.
@@ -40,6 +42,10 @@ def editorial_price(camp):
     # This is not a quote for installed tents or an entire group.
     if camp["id"] == "el-valle":
         return "RD$700 por adulto por noche llevando tu carpa"
+    # Maestro 2026 rows 111–112 and the Dec 24 replacement ficha verify
+    # camping entry per adult, own equipment; no inferred nightly rate.
+    if camp["id"] == "ocoa":
+        return "RD$800 por adulto con equipo propio (entrada a camping)"
     return camp["priceNote"]
 
 def content_plan(camp, history=(), day=None):
