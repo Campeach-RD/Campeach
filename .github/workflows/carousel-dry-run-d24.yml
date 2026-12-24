@@ -1,0 +1,83 @@
+name: Validación aislada de carrusel editorial
+on:
+  push:
+    branches: ["validation/carousel-d24"]
+permissions:
+  contents: read
+jobs:
+  preparar-sin-publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            automation
+            worker
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          path: baseline
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            automation
+            worker
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-liberation
+          python -m pip install -r baseline/automation/requirements.txt
+          cp baseline/scripts/{content_strategy,publication_support,test_publication_support,reel_elevenlabs,reel_edge_voice}.py scripts/
+      - name: Probar preparación, rotación y seguridad
+        run: |
+          python -m unittest discover -s scripts -p test_carousel_editorial.py
+          python -m unittest discover -s scripts -p test_content_receipts.py
+          python -m unittest discover -s scripts -p test_daily_slot_plan.py
+          python -m unittest discover -s scripts -p test_publication_support.py
+      - name: Reproducir recibo real del Reel del 23 y renderizar cuatro fotos originales
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$GOOGLE_SERVICE_ACCOUNT_JSON"
+          cp baseline/automation/{carousel,reel}-history.json automation/
+          cp baseline/worker/catalog.generated.json worker/
+          PYTHONPATH=scripts python - <<'PY'
+          import json, sys, importlib.util
+          from datetime import date
+          from pathlib import Path
+          from unittest.mock import patch
+          from PIL import Image
+          from content_receipts import read_receipts, receipt_day, ready_for_carousel
+          day=date(2026,12,23)
+          history=Path('automation/carousel-history.json')
+          rows=json.loads(history.read_text())
+          # In the isolated replay only, rewind carousel receipts to before the
+          # Dec23 carousel. Today's real Reel stays. Never modify main history.
+          history.write_text(json.dumps([r for r in rows if not receipt_day(r) or receipt_day(r)<day]))
+          receipts=read_receipts(Path.cwd())
+          assert ready_for_carousel(receipts,day), 'No real scheduled Reel receipt for replay'
+          spec=importlib.util.spec_from_file_location('pipeline','scripts/cloud-daily-carousel.py')
+          p=importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(p)
+          assert 'monsenor' not in p.eligible_order(receipts,[],day)
+          assert 'santiago' in p.eligible_order(receipts,[],day)
+          with patch.object(p,'local_day',return_value=day), patch.object(sys,'argv',['cloud-daily-carousel.py','--camp','santiago','--publication-day',day.isoformat()]):
+              p.main()
+          result=json.loads(Path('automation/work/carousel-result.json').read_text())
+          assert result['campId']=='santiago' and p.verify_candidate(result,receipts,day)
+          assert 'Presa de Taveras' in result['caption'] and 'Comenta INFO' in result['caption']
+          assert 'RD$' not in result['caption']
+          for path in result['outputs']:
+              with Image.open(path) as im:
+                  im.load()
+                  assert im.size==(1080,1350) and im.format=='JPEG'
+          print('SANTIAGO_ORIGINALES:', json.dumps(result['files']))
+          print('Santiago: cuatro originales, 1080 × 1350, ficha pública y receta editorial actual. Sin publicar.')
+          PY
