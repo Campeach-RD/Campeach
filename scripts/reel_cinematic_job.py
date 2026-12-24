@@ -5,8 +5,8 @@ A READY pointer is committed only when a private, reviewed media package with
 pre-existing narration and inspected Drive originals has been prepared.
 Missing pointer leaves the scheduler's previous route alone. A corrupt pointer
 or media package stops this attempt rather than switching to clear cards.
-Flow-containing packages cannot use the current Worker path until native AI
-disclosure propagation has been verified. Real-footage-only is explicit.
+Flow-containing packages preflight the Worker's native AI disclosure version
+and propagate the explicit boolean through the existing publisher.
 """
 import argparse, hashlib, json, os, re, subprocess
 from datetime import date, datetime, timezone
@@ -27,6 +27,7 @@ VERIFIED_SHOTS={"villa-altagracia":{
 }}
 HASH_RE=re.compile(r"[0-9a-f]{64}")
 ID_RE=re.compile(r"[A-Za-z0-9_-]{20,100}")
+AI_DISCLOSURE_VERSION="2026-12-24-v1"
 
 def sha_bytes(data): return hashlib.sha256(data).hexdigest()
 def check_id(value):
@@ -74,27 +75,52 @@ def check_receipts(rows,day,camp):
 def check_package(data,pointer,day):
     if data.get("publication_date")!=day or data.get("camp_id")!=pointer["camp_id"]:
         raise ValueError("Manifest date/camp mismatch")
-    if data.get("mode")!="real-footage-cinematic":
-        raise ValueError("Flow publication requires verified native AI disclosure; not connected")
+    mode=data.get("mode")
+    generated=data.get("containsGeneratedOpening",False)
+    if not isinstance(generated,bool) or mode not in ("real-footage-cinematic","flow-cinematic") or generated!=(mode=="flow-cinematic"):
+        raise ValueError("Manifest must explicitly distinguish real footage from Flow opening")
     if not data.get("editorial_review_id") or not data.get("voice_provenance"):
         raise ValueError("Prepared source and voice review required")
     text=data.get("caption","")
     if not isinstance(text,str) or len(text)>2200 or "INFO" not in text or "elevenlabs" in text.lower():
         raise ValueError("Missing validated customer caption")
-    for s in data.get("scenes",[]):
-        if s.get("source_kind")!="drive-original":
-            raise ValueError("AI footage not supported by existing native publisher")
+    scenes=data.get("scenes",[])
+    if not scenes or (scenes[0].get("source_kind")=="google-flow")!=generated:
+        raise ValueError("Flow declaration must match the actual opening")
+    for idx,s in enumerate(scenes):
         if s.get("camp_id")!=pointer["camp_id"] or not s.get("reviewed_match"):
             raise ValueError("Scene must be reviewed against the correct campground")
-        roles=VERIFIED_SHOTS[pointer["camp_id"]].get(check_id(s.get("drive_file_id")),{})
-        if s.get("shot_role") not in roles:
-            raise ValueError("Unverified shot or visual role")
+        if s.get("source_kind")=="google-flow":
+            if not generated or idx!=0 or not s.get("illustrative") or s.get("location_claim") or not s.get("flow_context_reviewed") or not s.get("approved_asset_id"):
+                raise ValueError("Flow opening must be authorized, context-reviewed and nonmisleading")
+            check_id(s.get("flow_drive_file_id"))
+        elif s.get("source_kind")=="drive-original":
+            roles=VERIFIED_SHOTS[pointer["camp_id"]].get(check_id(s.get("drive_file_id")),{})
+            if s.get("shot_role") not in roles:
+                raise ValueError("Unverified shot or visual role")
+        else:
+            raise ValueError("Unexpected source kind")
         check_id(s.get("voice_drive_file_id"))
         check_hash(s.get("video_sha256")); check_hash(s.get("voice_sha256"))
     return data
 
+def ensure_ai_disclosure(data, health_reader=None):
+    if not data.get("containsGeneratedOpening"):
+        return
+    if health_reader is None:
+        import requests
+        def health_reader():
+            url=os.environ.get("CAMPEACH_WORKER_URL","https://campeach-instagram.nomanychat.workers.dev").rstrip("/")+"/health"
+            response=requests.get(url,timeout=15)
+            response.raise_for_status()
+            return response.json()
+    health=health_reader()
+    if health.get("reelAiDisclosureVersion")!=AI_DISCLOSURE_VERSION:
+        raise ValueError("Native Instagram AI disclosure version unavailable; no publish")
+
 def check_ranges(plan):
     for s in plan["clips"]:
+        if s["source_kind"]=="google-flow": continue
         lo,hi=VERIFIED_SHOTS[s["camp_id"]][s["drive_file_id"]][s["shot_role"]]
         start=float(s.get("source_start",0))
         if start<lo-.001 or start+s["duration"]*float(s.get("playback_rate",1))>hi+.001:
@@ -123,7 +149,7 @@ def stage_assets(data,directory,fetch):
     copied={}
     for index,s in enumerate(data["scenes"]):
         for media,idkey,hashkey,limit,ext in (
-            ("video","drive_file_id","video_sha256",500_000_000,".mp4"),
+            ("video","flow_drive_file_id" if s["source_kind"]=="google-flow" else "drive_file_id","video_sha256",500_000_000,".mp4"),
             ("voice","voice_drive_file_id","voice_sha256",25_000_000,".wav"),
         ):
             ident=s[idkey]; digest=s[hashkey]; key=(ident,digest,media)
@@ -140,13 +166,15 @@ def make_result(plan,data,day,output):
     # Match the existing upload/publication_support contract exactly.
     text=" ".join(c["spoken_text"] for c in plan["clips"])
     fingerprint=sha_bytes(text.encode("utf-8"))
+    generated=plan["requires_ai_disclosure"]
     return {"date":datetime.now(timezone.utc).isoformat(),"publicationDate":day,
             "idempotencyKey":f"reel:{day}","campId":plan["camp_id"],
-            "files":list(dict.fromkeys(c["drive_file_id"] for c in plan["clips"])),
+            "files":list(dict.fromkeys(c["drive_file_id"] for c in plan["clips"] if c["source_kind"]=="drive-original")),
             "duration":plan["duration"],"voiceoverText":text,
             "voiceoverStyle":"cinematic-matched-original","voiceProfile":data["voice_provenance"],
             "voiceoverFingerprint":fingerprint,"voiceoverFingerprints":[fingerprint],
-            "strategyVersion":STYLE,"flowUsed":False,"requiresAIDisclosure":False,
+            "strategyVersion":STYLE,"flowUsed":generated,"requiresAIDisclosure":generated,
+            "nativeDisclosureVersion":AI_DISCLOSURE_VERSION if generated else None,
             "caption":data["caption"],"output":f"public/reels/{day}-{plan['camp_id']}.mp4",
             "sha256":filehash(output)}
 
@@ -167,14 +195,15 @@ def main():
     body=fetch(pointer["manifest_drive_id"],250_000)
     if sha_bytes(body)!=pointer["manifest_sha256"]: raise ValueError("Prepared manifest SHA256 mismatch")
     data=check_package(json.loads(body),pointer,day)
+    ensure_ai_disclosure(data)
     work=ROOT/"automation"/"work"
     assets=work/"cinematic-assets"
     stage_assets(data,assets,fetch)
-    plan=make_plan(data,assets,require_flow=False)
+    plan=make_plan(data,assets,require_flow=data.get("containsGeneratedOpening",False))
     check_ranges(plan)
-    if plan["requires_ai_disclosure"]: raise ValueError("AI disclosure unsupported in existing scheduled publisher")
+    if plan["requires_ai_disclosure"]!=data.get("containsGeneratedOpening",False): raise ValueError("Generated content disclosure mismatch")
     if args.check_only:
-        print(json.dumps({"camp":plan["camp_id"],"duration":plan["duration"],"mode":"verified-real-footage"},ensure_ascii=False))
+        print(json.dumps({"camp":plan["camp_id"],"duration":plan["duration"],"mode":data["mode"]},ensure_ascii=False))
         return
     rel=f"public/reels/{day}-{plan['camp_id']}.mp4"
     output=ROOT/rel; output.parent.mkdir(parents=True,exist_ok=True)
@@ -193,8 +222,8 @@ def main():
     verify_reel_publication(result,datetime.now(timezone.utc),os.environ.get("GITHUB_EVENT_NAME","workflow_dispatch"),day)
     (work/"result.json").write_text(json.dumps(result,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     (work/"cinematic-audit.json").write_text(json.dumps({"strategy":STYLE,"render_sha256":result["sha256"],
-        "shots":[{"source":c["drive_file_id"],"role":c["shot_role"],"start":c.get("source_start",0),
+        "shots":[{"source":c.get("drive_file_id") or c.get("approved_asset_id"),"role":c.get("shot_role") or "flow-opening","start":c.get("source_start",0),
                   "duration":c["duration"],"voice_duration":c["voice_duration"],"spoken_text":c["spoken_text"]} for c in plan["clips"]]},
         ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
-    print("Prepared verified cinematic real-footage reel; publication handled separately by existing workflow.")
+    print("Prepared verified cinematic reel; publication handled separately by existing workflow.")
 if __name__=="__main__": main()
