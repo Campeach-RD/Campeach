@@ -1,0 +1,192 @@
+import importlib.util
+import unittest
+from datetime import date
+from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import MagicMock, patch
+from PIL import Image
+from carousel_editorial import exact_crop, editorial, render_slide
+
+spec = importlib.util.spec_from_file_location('pipeline', Path(__file__).with_name('cloud-daily-carousel.py'))
+pipeline = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pipeline)
+
+class Response:
+    def __init__(self, items=None, content=b''):
+        self.items, self.content = items, content
+    def json(self): return {'files': self.items}
+    def raise_for_status(self): pass
+
+def item(id, name, typ='image/jpeg'):
+    return {'id':id,'name':name,'mimeType':typ}
+
+class Drive:
+    def __init__(self):
+        self.read = []
+    def get(self,url,params,timeout):
+        if params.get('q'):
+            root = params['q'].split("'")[1]
+            if root == pipeline.FOLDERS['monsenor']:
+                return Response([item('A','Fotos','application/vnd.google-apps.folder'),item('X','captura.jpg')])
+            if root == 'A':
+                return Response([item(x,x+'.jpg') for x in ('small','old','a','b','c','d')] + [item('film','clip.mp4','video/mp4')])
+            return Response([])
+        id = url.split('/')[-1].split('?')[0]
+        self.read.append(id)
+        data = BytesIO()
+        Image.new('RGB',(780,1087) if id=='small' else (1350,1600)).save(data,'JPEG')
+        return Response(content=data.getvalue())
+
+class Tests(unittest.TestCase):
+    def test_exif_and_minimum(self):
+        with self.assertRaises(ValueError): exact_crop(Image.new('RGB', (1447,1087)))
+        source = Image.new('RGB', (1500,1100)); source.getexif()[274] = 6
+        self.assertEqual(exact_crop(source).size,(1080,1350))
+    def test_four_photos_and_info(self):
+        drive=Drive()
+        with TemporaryDirectory() as folder, patch.object(pipeline,'ROOT',Path(folder)), patch.object(pipeline,'OUTPUT',Path(folder)/'public'):
+            result=pipeline.generate(drive,['ocoa','monsenor'],[{'campId':'monsenor','files':['old']}],
+                {'camps':[{'id':'ocoa','name':'Ocoa','location':'Ocoa','pdfUrl':'unavailable'},{'id':'monseñor','name':'Monseñor','location':'Bonao','pdfUrl':'verified'}]}, '2026-12-18', ficha_available=lambda url: url == 'verified')
+            self.assertEqual(result['campId'],'monsenor')
+            self.assertEqual(result['files'],['a','b','c','d'])
+            self.assertNotIn('X',drive.read)
+            self.assertNotIn('film',drive.read)
+            self.assertNotIn('old',drive.read)
+            self.assertIn('Comenta INFO',result['caption'])
+            self.assertNotIn('RD$',result['caption'])
+            for path in result['outputs']:
+                with Image.open(Path(folder)/path) as img: self.assertEqual(img.size,(1080,1350))
+    def test_no_ficha_no_render(self):
+        drive = Drive()
+        with self.assertRaisesRegex(RuntimeError, 'ficha pública'):
+            pipeline.generate(drive, ['monsenor'], [],
+                {'camps': [{'id':'monseñor', 'name':'Monseñor', 'location':'Bonao'}]},
+                '2026-12-19', ficha_available=lambda url: False)
+        self.assertEqual(drive.read, [])
+
+    def test_anonymous_pdf_probe(self):
+        url = 'https://drive.google.com/file/d/test-file/preview'
+        with patch.object(pipeline.requests, 'get') as get:
+            response = MagicMock()
+            get.return_value.__enter__.return_value = response
+            response.status_code = 200
+            response.raw.read.return_value = b'<html'
+            self.assertFalse(pipeline.public_ficha_available(url))
+            response.status_code = 206
+            response.raw.read.return_value = b'%PDF-'
+            self.assertTrue(pipeline.public_ficha_available(url))
+            response.status_code = 404
+            self.assertFalse(pipeline.public_ficha_available(url))
+            get.side_effect = pipeline.requests.Timeout
+            self.assertFalse(pipeline.public_ficha_available(url))
+            get.reset_mock()
+            self.assertFalse(pipeline.public_ficha_available('https://example.com/test'))
+            get.assert_not_called()
+
+    def test_duplicate_and_relocation(self):
+        with self.assertRaises(ValueError):
+            pipeline.generate(None,[],[{'date':'2026-12-18','instagramMediaId':'1'}],None,'2026-12-18')
+        self.assertNotIn('jarabacoa',pipeline.PRIORITY)
+    def test_generation_requires_vetted_destinations(self):
+        drive=Drive()
+        with self.assertRaisesRegex(RuntimeError, 'ficha pública'):
+            pipeline.generate(drive, ['ocoa','jarabacoa','bonao','hato-mayor'], [],
+                {'camps': [{'id':'ocoa','name':'Ocoa','location':'Rancho Arriba','pdfUrl':'valid'}]},
+                '2026-12-24', ficha_available=lambda _: True)
+        self.assertEqual(drive.read, [])
+
+    def test_final_candidate_and_recent_duplicate_guard(self):
+        day=date(2026,12,24)
+        reel={"format":"reel","receiptSource":"reel-history.json","campId":"el-valle",
+              "publicationDate":day.isoformat(),"instagramMediaId":"today-reel"}
+        result={"date":day.isoformat(),"campId":"santiago","strategyVersion":pipeline.STRATEGY,
+                "outputs":[f"public/carousels/{day.isoformat()}-santiago-{n:02}.jpg" for n in range(1,5)],
+                "files":["a","b","c","d"]}
+        self.assertEqual(pipeline.eligible_order([],[],day), [])
+        self.assertNotIn("el-valle", pipeline.eligible_order([reel],[],day))
+        self.assertEqual(pipeline.eligible_order([reel],[],day,"el-valle"), [])
+        self.assertTrue(pipeline.verify_candidate(result,[reel],day))
+        for late in (
+            {"format":"carousel","campId":"monsenor","publicationDate":day.isoformat(),"instagramMediaId":"late"},
+            {"format":"reel","campId":"santiago","publicationDate":day.isoformat(),"instagramMediaId":"late"},
+            {"format":"reel","campId":"santiago","publicationDate":"2026-12-23","instagramMediaId":"late"}
+        ):
+            with self.assertRaises(RuntimeError):
+                pipeline.verify_candidate(result,[reel,late],day)
+        for invalid in (dict(result,strategyVersion="legacy"), dict(result,files=["a"]*4),
+                        dict(result,date="2026-12-23"), dict(result,campId="ocoa")):
+            with self.assertRaises(RuntimeError):
+                pipeline.verify_candidate(invalid,[reel],day)
+
+    def test_manual_carousel_receipt_excludes_recent_originals(self):
+        drive=Drive()
+        history=pipeline.merge_manual_photo_history([], [{
+            "receiptSource":"manual-publications.json","format":"carousel","campId":"Monseñor",
+            "publicationDate":"2026-12-22","files":["old"],"instagramMediaId":"manual"
+        }])
+        with TemporaryDirectory() as folder, patch.object(pipeline,'ROOT',Path(folder)), patch.object(pipeline,'OUTPUT',Path(folder)/'public'):
+            result=pipeline.generate(drive,['monsenor'],history,
+                {'camps':[{'id':'monseñor','name':'Monseñor','location':'Bonao','pdfUrl':'verified'}]},
+                '2026-12-24', ficha_available=lambda _: True)
+            self.assertNotIn("old",result["files"])
+            self.assertNotIn("old",drive.read)
+
+    def test_unverified_features_omitted(self):
+        p=editorial('bonao','Bonao','Bejuco Aplastado')
+        self.assertEqual(p['icons'],())
+        self.assertNotIn('restaurante',p['caption'])
+
+    def test_santiago_specific_and_no_price(self):
+        p=editorial('santiago','Santiago','Santiago')
+        self.assertIn('Presa de Taveras',p['caption'])
+        self.assertIn('piscina panorámica',p['caption'])
+        self.assertEqual(tuple(label for _,label in p['icons']), ('Camping','Piscina','Glamping'))
+        self.assertNotIn('RD$',p['caption'])
+        self.assertEqual(len(set(pipeline.PREFERRED_PHOTOS['santiago'])),4)
+
+    def test_santiago_rejects_social_exports_and_prefers_curated_originals(self):
+        ids = pipeline.PREFERRED_PHOTOS['santiago']
+        class SantiagoDrive:
+            def __init__(self): self.read=[]
+            def get(self,url,params,timeout):
+                if params.get('q'):
+                    root=params['q'].split("'")[1]
+                    if root == pipeline.FOLDERS['santiago']:
+                        return Response([item('S','Fotos','application/vnd.google-apps.folder')])
+                    if root == 'S':
+                        return Response([item('social','aaa-social.jpg'), item('not-curated','P000001.JPG')]
+                            + [item(id_,f'P1050{n}.JPG') for n,id_ in enumerate(reversed(ids))])
+                    return Response([])
+                id_=url.split('/')[-1].split('?')[0]
+                self.read.append(id_)
+                data=BytesIO()
+                im=Image.new('RGB',(1800,2200))
+                im.getexif()[271]='Panasonic'; im.getexif()[272]='DMC-G7'
+                im.save(data,'JPEG',exif=im.getexif())
+                return Response(content=data.getvalue())
+        drive=SantiagoDrive()
+        with TemporaryDirectory() as folder, patch.object(pipeline,'ROOT',Path(folder)), patch.object(pipeline,'OUTPUT',Path(folder)/'public'):
+            result=pipeline.generate(drive,['santiago'],[],
+                {'camps':[{'id':'santiago','name':'Santiago','location':'Santiago','pdfUrl':'verified'}]},
+                '2026-12-21',ficha_available=lambda url: True)
+            self.assertEqual(result['files'],list(ids))
+            self.assertEqual(drive.read,list(ids))
+
+    def test_valle_uses_specific_sourced_details(self):
+        p=editorial('el-valle','El Valle, Samana','El Valle, Samana')
+        self.assertEqual(p['name'], 'Playa El Valle')
+        self.assertEqual(tuple(label for _,label in p['icons']), ('Camping', 'Baños', 'Restaurante'))
+        self.assertIn('restaurante con costo adicional',p['caption'])
+        self.assertIn('tarifa final',p['caption'])
+        self.assertNotIn('RD$',p['caption'])
+
+    def test_ocoa_uses_specific_sourced_details(self):
+        p=editorial('ocoa','Ocoa','Rancho Arriba')
+        self.assertEqual(tuple(label for _,label in p['icons']), ('Baños', 'Fogón', 'Río'))
+        self.assertTrue(all(icon_id is None for icon_id,_ in p['icons']))
+        self.assertIn('Lleva tus alimentos',p['caption'])
+        self.assertNotIn('RD$',p['caption'])
+
+if __name__=='__main__': unittest.main()
+

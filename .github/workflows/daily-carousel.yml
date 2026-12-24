@@ -44,13 +44,15 @@ jobs:
         run: |
           python3 - <<'PY'
           import json, os
-          from datetime import datetime, timezone
+          from datetime import date, datetime, timezone
           from pathlib import Path
           from scripts.publication_support import carousel_due, reel_publication_day
+          from scripts.content_receipts import read_receipts, ready_for_carousel
           now = datetime.now(timezone.utc)
           history = json.loads(Path("automation/carousel-history.json").read_text(encoding="utf-8"))
-          due = carousel_due(now, os.environ["GITHUB_EVENT_NAME"], history)
-          print(f"Fecha local: {reel_publication_day(now)}; preparar carrusel: {due}")
+          day = reel_publication_day(now)
+          due = carousel_due(now, os.environ["GITHUB_EVENT_NAME"], history) and ready_for_carousel(read_receipts(Path.cwd()), date.fromisoformat(day))
+          print(f"Fecha local: {day}; preparar carrusel: {due}")
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               print(f"produce={str(due).lower()}", file=output)
               print(f"day={reel_publication_day(now)}", file=output)
@@ -64,12 +66,15 @@ jobs:
         if: steps.slot.outputs.produce == 'true'
         env:
           CAMP: ${{ inputs.camp }}
+          PUBLICATION_DAY: ${{ steps.slot.outputs.day }}
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y fonts-liberation
           python -m pip install -r automation/requirements.txt
           python -m unittest discover -s scripts -p test_publication_support.py
-          python scripts/cloud-daily-carousel.py --camp "$CAMP"
+          python -m unittest discover -s scripts -p test_carousel_editorial.py
+          python -m unittest discover -s scripts -p test_content_receipts.py
+          python scripts/cloud-daily-carousel.py --camp "$CAMP" --publication-day "$PUBLICATION_DAY"
       - name: Guardar fotos en GitHub
         if: steps.slot.outputs.produce == 'true'
         shell: bash
@@ -87,15 +92,21 @@ jobs:
         if: steps.slot.outputs.produce == 'true'
         env:
           PUBLICATION_DAY: ${{ steps.slot.outputs.day }}
+          PYTHONPATH: scripts
         shell: bash
         run: |
           set -euo pipefail
           python - <<'PY'
           import datetime as dt
-          import json, os, time
+          import importlib.util
+          import json, os, subprocess, time
           from pathlib import Path
           import requests
           from scripts.publication_support import carousel_target, carousel_due, media_url, reel_publication_day
+          from scripts.content_receipts import read_git_receipts
+          spec = importlib.util.spec_from_file_location("carousel_pipeline", "scripts/cloud-daily-carousel.py")
+          pipeline = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(pipeline)
 
           result = json.loads(Path("automation/work/carousel-result.json").read_text(encoding="utf-8"))
           revision = os.popen("git rev-parse HEAD").read().strip()
@@ -126,6 +137,10 @@ jobs:
                   raise RuntimeError("El carrusel ya no corresponde a la fecha de hoy")
               if not carousel_due(now, os.environ["GITHUB_EVENT_NAME"], history):
                   raise RuntimeError("Carrusel ya confirmado o fuera de la ventana de publicación")
+              # Recheck the latest authoritative remote receipts before every attempt.
+              subprocess.run(["git", "fetch", "--no-tags", "origin", "main"], check=True)
+              remote_receipts = read_git_receipts()
+              pipeline.verify_candidate(result, remote_receipts, dt.date.fromisoformat(result["date"]))
               try:
                   response = requests.post(
                       endpoint,
