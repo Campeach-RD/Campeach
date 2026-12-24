@@ -3,8 +3,8 @@
 This CLI does not generate voice, music, or Flow footage and does not publish.
 A READY pointer is committed only when a private, reviewed media package with
 pre-existing narration and inspected Drive originals has been prepared.
-Missing pointer leaves the scheduler's previous route alone. A corrupt pointer
-or media package stops this attempt rather than switching to clear cards.
+Missing pointers skip the scheduled attempt. A corrupt pointer or media
+package stops this attempt rather than switching to clear cards.
 Flow-containing packages preflight the Worker's native AI disclosure version
 and propagate the explicit boolean through the existing publisher.
 """
@@ -34,6 +34,14 @@ VERIFIED_SHOTS={"villa-altagracia":{
     "1NXOA-Fr_9Ec0K6cJAXlGiJr3o4Jo_eC3": {"chairs-by-reservoir":(0.1,2.3)},
     # Kayaks are on land. Never represent this as footage of paddling.
     "1UAbf_HuKgJy_CpbOCQhGkjs2RvTydAMp": {"kayaks-on-shore":(0.1,5.6)},
+    # New portrait originals inspected Dec24, absent from all 46 prior
+    # Monseñor source IDs and SHA256 metadata; no rotation override required.
+    "1SoDTjsfkkdV2-hUH1BaazVgL0SY4LvV4": {"camping-view-reservoir":(0.1,7.9)},
+    "1QkuoEoH2VXgqxn46R_O4Dgm-6Ht2qMnv": {"tent-close":(0.1,2.75)},
+    "1T9nGupNyxshO_8a8S6xHCCwHS-NQxOR1": {"tent-and-reservoir":(3.2,6.0)},
+    "1T5UK0kQdpzWgf3U69IyBG-XbHBmQvq2z": {"kitchen-view":(0.1,5.1)},
+    "1QSe5EYG2tdlDH2bMYpuSdQd0QBBMj4X4": {"covered-swing-tents":(0.1,3.05)},
+    "1SIyTIaN5Mc4H7UXFt66VQhcawSfBhFld": {"campsite-reservoir":(6.5,8.5)},
 }}
 # Hashes bind the new map to the exact inspected original bytes, even if a
 # same-ID file were subsequently replaced in Drive.
@@ -42,6 +50,12 @@ VERIFIED_SHOT_HASHES={
     "1NcN1-ju9rLkHr-rcBfbHhodjPVgidy3D":"117a5feea407cc76237d7fe6aa9e087875e4bbe5d4286538c68cb6fca2197221",
     "1NXOA-Fr_9Ec0K6cJAXlGiJr3o4Jo_eC3":"baa8cfcae2bdbc1537a069586ab64fb713ae0b325199faff3b2fd67e3075fc64",
     "1UAbf_HuKgJy_CpbOCQhGkjs2RvTydAMp":"b2c188544673bb7f8c7c2d1f543dcc9599dae63bedcff5feaaf16bf8ca99afcf",
+    "1QkuoEoH2VXgqxn46R_O4Dgm-6Ht2qMnv":"d18e839d9e6c8022bb1f118ec6ae1462911aed54ec93dd4a04a4e2f39d0aaf30",
+    "1QSe5EYG2tdlDH2bMYpuSdQd0QBBMj4X4":"a4dca100b167f3b11e7f1ca1797f131cd5619ab57af4b5c571e06b57ab938f17",
+    "1T9nGupNyxshO_8a8S6xHCCwHS-NQxOR1":"eeb4fd7028be3b70047ee84ee827a7b212274dd6be8049d3c140b4e103213c8c",
+    "1T5UK0kQdpzWgf3U69IyBG-XbHBmQvq2z":"03a002327258f686679054c6c08c7d32c8e79cdb27eb53f07ba5313a6d9e1f7c",
+    "1SoDTjsfkkdV2-hUH1BaazVgL0SY4LvV4":"f8545906e9c809453c5c46c03958016d4562230a9f5eb279ddc6f7d647c3cd22",
+    "1SIyTIaN5Mc4H7UXFt66VQhcawSfBhFld":"2213a74d8e0f4c0005d112cd579eab2fd93f323ea997e8d7eacf51868156b796",
 }
 HASH_RE=re.compile(r"[0-9a-f]{64}")
 ID_RE=re.compile(r"[A-Za-z0-9_-]{20,100}")
@@ -229,6 +243,8 @@ def main():
     body=fetch(pointer["manifest_drive_id"],250_000)
     if sha_bytes(body)!=pointer["manifest_sha256"]: raise ValueError("Prepared manifest SHA256 mismatch")
     data=check_package(json.loads(body),pointer,day)
+    from reel_cinematic_gate import validate_requested_format
+    validate_requested_format(data,check_only=args.check_only)
     ensure_ai_disclosure(data)
     work=ROOT/"automation"/"work"
     assets=work/"cinematic-assets"
