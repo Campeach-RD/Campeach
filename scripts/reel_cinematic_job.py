@@ -206,7 +206,7 @@ def make_result(plan,data,day,output,opening=None):
             "sha256":filehash(output)}
     if opening is not None:
         result["openingRecord"]=opening
-        result["sceneSourceRanges"]=[{"sourceId":c["drive_file_id"],"role":c["shot_role"],
+        result["sceneSourceRanges"]=[{"sourceId":c["drive_file_id"],"sourceSha256":c["video_sha256"],"role":c["shot_role"],
             "start":round(float(c.get("source_start",0)),6),
             "end":round(float(c.get("source_start",0))+c["duration"]*float(c.get("playback_rate",1)),6)}
             for c in plan["clips"] if c["source_kind"]=="drive-original"]
