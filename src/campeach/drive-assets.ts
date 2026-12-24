@@ -15,7 +15,7 @@ export const campPdfIds: Record<string, string> = {
   jarabacoa: '1InAEDV3CICqbBVgkHGmMRwV6LlNpDjc9',
   'los-cacaos': '1Br-2KC2vU9NJA5hUY3CqZuNZBqZZyTHT',
   monsenor: '1chaVkGfTeZxd7UMigCdEQcPEWixvJNG-',
-  ocoa: '1DvOxkUZk5gfL5G906xayOBZzTBbFT6lf',
+  ocoa: '1tZT0xPSmc3IzFnkk_9BdEBAXLHs34UtW',
   'pinar-del-valle': '1X9DmQkJxFI8YIdpBmhnuoR6qYmBPstXd',
   'punta-cana': '1wYDmyTSB6NglmNkZqcWc336huZw5qxPb',
   'rincon-samana': '1NUCMr3oA_Ysf06nBJpnY5XGsc7DDULrW',
