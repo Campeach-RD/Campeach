@@ -100,6 +100,7 @@ jobs:
           python -m unittest discover -s scripts -p test_reel_storytelling.py
           python -m unittest discover -s scripts -p 'test_reel_cinematic*.py'
           python -m unittest discover -s scripts -p test_publication_support.py
+          python -m unittest discover -s scripts -p test_daily_reservations.py
       - name: Producir y validar Reel
         if: steps.slot.outputs.produce == 'true'
         env:
@@ -188,10 +189,11 @@ jobs:
           set -euo pipefail
           python - <<'PY'
           import json, os
-          from datetime import datetime, timezone
+          from datetime import date, datetime, timezone
           from pathlib import Path
           import requests
           from publication_support import verify_reel_publication
+          from daily_reservations import AlreadyPublished, acquire_claim, remote_snapshot, verify_claim
 
           root = Path.cwd()
           result = json.loads((root / "automation/work/result.json").read_text(encoding="utf-8"))
@@ -224,6 +226,17 @@ jobs:
               payload["isAiGenerated"] = True
           elif ai is not False or result.get("flowUsed") is True:
               raise RuntimeError("Contenido generado sin divulgación nativa verificada")
+          # Every Reel, cinematic or otherwise, claims its exact camp on main
+          # before contacting Meta. A late Carousel fallback cannot collide.
+          day=date.fromisoformat(os.environ["PUBLICATION_DAY"])
+          try:
+              acquire_claim(root,day,"reel",result["campId"])
+              snapshot=remote_snapshot(root,day)
+              verify_claim(snapshot.reservation,snapshot.receipts,day,"reel",result["campId"])
+          except AlreadyPublished:
+              print("Ya existe un recibo confirmado del Reel de hoy; no se vuelve a publicar.")
+              raise SystemExit(0)
+          verify_reel_publication(result,datetime.now(timezone.utc),os.environ["GITHUB_EVENT_NAME"],os.environ["PUBLICATION_DAY"])
           response = requests.post(
               os.environ["CAMPEACH_WORKER_URL"] + "/instagram/admin/publish-reel",
               headers={"Authorization": f"Bearer {os.environ['CAMPEACH_ADMIN_API_TOKEN']}"},

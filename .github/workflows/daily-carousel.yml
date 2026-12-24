@@ -41,21 +41,32 @@ jobs:
           fetch-depth: 0
       - name: Comprobar horario y confirmación del carrusel
         id: slot
+        env:
+          CAROUSEL_CRON: ${{ github.event.schedule }}
         run: |
           python3 - <<'PY'
           import json, os
           from datetime import date, datetime, timezone
           from pathlib import Path
           from scripts.publication_support import carousel_due, reel_publication_day
-          from scripts.content_receipts import read_receipts, ready_for_carousel
+          from scripts.content_receipts import already_published, read_receipts, ready_for_carousel
+          from scripts.daily_reservations import final_carousel_attempt
           now = datetime.now(timezone.utc)
           history = json.loads(Path("automation/carousel-history.json").read_text(encoding="utf-8"))
           day = reel_publication_day(now)
-          due = carousel_due(now, os.environ["GITHUB_EVENT_NAME"], history) and ready_for_carousel(read_receipts(Path.cwd()), date.fromisoformat(day))
+          rows=read_receipts(Path.cwd())
+          local_day=date.fromisoformat(day)
+          # The final scheduled attempt can reserve a distinct carousel even
+          # when the cinematic Reel package was unavailable. No legacy fallback.
+          without_reel=final_carousel_attempt(now,os.environ["GITHUB_EVENT_NAME"],os.environ.get("CAROUSEL_CRON"))
+          due=(carousel_due(now,os.environ["GITHUB_EVENT_NAME"],history)
+               and not already_published(rows,"carousel",local_day)
+               and (ready_for_carousel(rows,local_day) or without_reel))
           print(f"Fecha local: {day}; preparar carrusel: {due}")
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               print(f"produce={str(due).lower()}", file=output)
-              print(f"day={reel_publication_day(now)}", file=output)
+              print(f"day={day}", file=output)
+              print(f"without_reel={str(without_reel).lower()}", file=output)
           PY
       - uses: actions/setup-python@v6
         if: steps.slot.outputs.produce == 'true'
@@ -67,6 +78,7 @@ jobs:
         env:
           CAMP: ${{ inputs.camp }}
           PUBLICATION_DAY: ${{ steps.slot.outputs.day }}
+          ALLOW_WITHOUT_REEL: ${{ steps.slot.outputs.without_reel }}
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y fonts-liberation
@@ -74,7 +86,10 @@ jobs:
           python -m unittest discover -s scripts -p test_publication_support.py
           python -m unittest discover -s scripts -p test_carousel_editorial.py
           python -m unittest discover -s scripts -p test_content_receipts.py
-          python scripts/cloud-daily-carousel.py --camp "$CAMP" --publication-day "$PUBLICATION_DAY"
+          python -m unittest discover -s scripts -p test_daily_reservations.py
+          args=(--camp "$CAMP" --publication-day "$PUBLICATION_DAY" --reserve)
+          if [[ "$ALLOW_WITHOUT_REEL" == "true" ]]; then args+=(--allow-without-reel); fi
+          python scripts/cloud-daily-carousel.py "${args[@]}"
       - name: Guardar fotos en GitHub
         if: steps.slot.outputs.produce == 'true'
         shell: bash
@@ -92,6 +107,7 @@ jobs:
         if: steps.slot.outputs.produce == 'true'
         env:
           PUBLICATION_DAY: ${{ steps.slot.outputs.day }}
+          ALLOW_WITHOUT_REEL: ${{ steps.slot.outputs.without_reel }}
           PYTHONPATH: scripts
         shell: bash
         run: |
@@ -104,6 +120,7 @@ jobs:
           import requests
           from scripts.publication_support import carousel_target, carousel_due, media_url, reel_publication_day
           from scripts.content_receipts import read_git_receipts
+          from scripts.daily_reservations import read_git_reservation
           spec = importlib.util.spec_from_file_location("carousel_pipeline", "scripts/cloud-daily-carousel.py")
           pipeline = importlib.util.module_from_spec(spec)
           spec.loader.exec_module(pipeline)
@@ -140,7 +157,10 @@ jobs:
               # Recheck the latest authoritative remote receipts before every attempt.
               subprocess.run(["git", "fetch", "--no-tags", "origin", "main"], check=True)
               remote_receipts = read_git_receipts()
-              pipeline.verify_candidate(result, remote_receipts, dt.date.fromisoformat(result["date"]))
+              reservation=read_git_reservation(day=dt.date.fromisoformat(result["date"]))
+              pipeline.verify_candidate(result,remote_receipts,dt.date.fromisoformat(result["date"]),
+                   reservation=reservation,allow_without_reel=os.environ.get("ALLOW_WITHOUT_REEL")=="true",
+                   require_reservation=True)
               try:
                   response = requests.post(
                       endpoint,

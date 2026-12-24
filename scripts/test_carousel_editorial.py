@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import MagicMock, patch
 from PIL import Image
 from carousel_editorial import exact_crop, editorial, render_slide
+from daily_reservations import ClaimConflict, empty_reservation, proposed_claim
 
 spec = importlib.util.spec_from_file_location('pipeline', Path(__file__).with_name('cloud-daily-carousel.py'))
 pipeline = importlib.util.module_from_spec(spec)
@@ -173,6 +174,71 @@ class Tests(unittest.TestCase):
             self.assertIn('río y cascada cercanos',result['caption'])
             self.assertIn('tarifa final y disponibilidad',result['caption'])
             self.assertNotIn('RD$',result['caption'])
+
+    def test_final_slot_without_reel_receipt_requires_claim_and_excludes_planned_camp(self):
+        day=date(2026,12,25)
+        state=empty_reservation(day)
+        self.assertEqual(pipeline.eligible_order([],[],day,reservation=state),[])
+        fallback=pipeline.eligible_order([],[],day,reservation=state,
+                    planned_reel="monsenor",allow_without_reel=True)
+        self.assertIn("ocoa",fallback)
+        self.assertNotIn("monsenor",fallback)
+        result={"date":day.isoformat(),"campId":"ocoa","strategyVersion":pipeline.STRATEGY,
+                "outputs":[f"public/carousels/{day.isoformat()}-ocoa-{n:02}.jpg" for n in range(1,5)],
+                "files":["a","b","c","d"]}
+        with self.assertRaises(ClaimConflict):
+            pipeline.verify_candidate(result,[],day,reservation=state,allow_without_reel=True)
+        claim=proposed_claim(state,[],day,"carousel","ocoa")
+        self.assertEqual(pipeline.eligible_order([],[],day,reservation=claim,
+                    planned_reel="ocoa",allow_without_reel=True),["ocoa"])
+        self.assertTrue(pipeline.verify_candidate(result,[],day,reservation=claim,
+                    allow_without_reel=True,require_reservation=True))
+        late={"format":"reel","campId":"ocoa","publicationDate":day.isoformat(),
+              "instagramMediaId":"TEST-late","receiptSource":"reel-history.json"}
+        with self.assertRaises(RuntimeError):
+            pipeline.verify_candidate(result,[late],day,reservation=claim,
+                    allow_without_reel=True,require_reservation=True)
+
+    def test_confirmed_cinematic_receipt_remains_ordinary_carousel_route(self):
+        day=date(2026,12,25)
+        reel={"format":"reel","receiptSource":"reel-history.json","campId":"ocoa",
+              "publicationDate":day.isoformat(),"instagramMediaId":"TEST-real-receipt",
+              "strategyVersion":"2026-12-24-cinematic-matched"}
+        state=empty_reservation(day)
+        self.assertNotIn("ocoa",pipeline.eligible_order([reel],[],day,reservation=state))
+        self.assertIn("el-valle",pipeline.eligible_order([reel],[],day,reservation=state))
+        claim=proposed_claim(state,[reel],day,"carousel","el-valle")
+        self.assertEqual(pipeline.eligible_order([reel],[],day,reservation=claim),["el-valle"])
+        self.assertEqual(pipeline.eligible_order([reel],[],day,"monsenor",reservation=claim),[])
+
+    def test_generator_skips_race_loser_before_rendering(self):
+        class MultipleDrive:
+            def __init__(self): self.read=[]
+            def get(self,url,params,timeout):
+                if params.get('q'):
+                    root=params['q'].split("'")[1]
+                    for camp in ("villa-altagracia","monsenor"):
+                        if root==pipeline.FOLDERS[camp]:
+                            return Response([item(camp+'-folder','Fotos','application/vnd.google-apps.folder')])
+                        if root==camp+'-folder':
+                            return Response([item(camp+str(i),f'photo-{i}.jpg') for i in range(4)])
+                    return Response([])
+                ident=url.split('/')[-1].split('?')[0]
+                self.read.append(ident)
+                data=BytesIO();Image.new('RGB',(1350,1600)).save(data,'JPEG')
+                return Response(content=data.getvalue())
+        calls=[]
+        def claim(camp):
+            calls.append(camp)
+            return camp=="monsenor"
+        with TemporaryDirectory() as folder,patch.object(pipeline,'ROOT',Path(folder)),patch.object(pipeline,'OUTPUT',Path(folder)/'public'):
+            result=pipeline.generate(MultipleDrive(),["villa-altagracia","monsenor"],[],
+                 {"camps":[{"id":"villa-altagracia","name":"Eco","location":"Villa Altagracia","pdfUrl":"valid"},
+                           {"id":"monseñor","name":"Monseñor","location":"Bonao","pdfUrl":"valid"}]},
+                 '2026-12-25',ficha_available=lambda _:True,claim_candidate=claim)
+            self.assertEqual(calls,["villa-altagracia","monsenor"])
+            self.assertEqual(result["campId"],"monsenor")
+            self.assertEqual(len(list((Path(folder)/"public").glob("*.jpg"))),4)
 
     def test_manual_carousel_receipt_excludes_recent_originals(self):
         drive=Drive()
