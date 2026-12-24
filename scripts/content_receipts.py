@@ -5,6 +5,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 import unicodedata
 import re
+import subprocess
 
 AST = ZoneInfo("America/Santo_Domingo")
 
@@ -27,17 +28,39 @@ def receipt_day(row):
     except (ValueError, TypeError, AttributeError):
         return None
 
-def read_receipts(root):
+RECEIPT_FILES = (("reel-history.json", "reel"), ("carousel-history.json", "carousel"),
+                 ("manual-publications.json", None))
+
+def _receipts_from(reader):
     rows = []
-    for name, format_ in (("reel-history.json", "reel"), ("carousel-history.json", "carousel"),
-                          ("manual-publications.json", None)):
-        path = Path(root) / "automation" / name
-        if not path.exists():
-            continue
-        for row in json.loads(path.read_text(encoding="utf-8")):
+    for name, format_ in RECEIPT_FILES:
+        for row in reader(name):
             if row.get("instagramMediaId") and receipt_day(row):
-                rows.append({**row, "format": format_ or row.get("format")})
+                rows.append({**row, "format": format_ or row.get("format"), "receiptSource": name})
     return rows
+
+def read_receipts(root):
+    def reader(name):
+        path = Path(root) / "automation" / name
+        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+    return _receipts_from(reader)
+
+def read_git_receipts(ref="FETCH_HEAD", cwd=None):
+    """Read one freshly-fetched immutable tree; fail closed on missing/corrupt history."""
+    def reader(name):
+        output = subprocess.check_output(["git", "show", f"{ref}:automation/{name}"], cwd=cwd)
+        return json.loads(output)
+    return _receipts_from(reader)
+
+def ready_for_carousel(rows, day):
+    """Until joint reservations ship, wait for today's *scheduled Reel* receipt.
+    A manual extra Reel cannot close the automatic Reel slot.
+    """
+    return (not already_published(rows, "carousel", day)
+            and any(row.get("format") == "reel" and row.get("receiptSource") == "reel-history.json"
+                    and receipt_day(row) == day and row.get("instagramMediaId")
+                    and row.get("campId") for row in rows))
+
 
 def publication_days(rows, day):
     latest = {}
