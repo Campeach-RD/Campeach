@@ -1,4 +1,4 @@
-name: Reels de Campeach (diario · HyperFrames y ElevenLabs)
+name: Reels de Campeach (diario · Flow cinematográfico)
 
 on:
   schedule:
@@ -32,11 +32,6 @@ jobs:
       GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
       CAMPEACH_ADMIN_API_TOKEN: ${{ secrets.CAMPEACH_ADMIN_API_TOKEN }}
       CAMPEACH_WORKER_URL: https://campeach-instagram.nomanychat.workers.dev
-      CAMPEACH_VOICE_CACHE: /home/runner/.cache/campeach-voice
-      CAMPEACH_VOICE_ENGINE: elevenlabs
-      CAMPEACH_QUOTA_FALLBACK: edge-tts
-      ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
-      ELEVENLABS_VOICE_ID: FGY2WhTYpPnrIDTdsKH5
     steps:
       - uses: actions/checkout@v6
         with:
@@ -46,29 +41,19 @@ jobs:
         id: slot
         env:
           PYTHONPATH: scripts
+          CAMP: ${{ inputs.camp }}
         shell: bash
         run: |
           python3 - <<'PY'
           from datetime import datetime, timezone
-          import json
           import os
           from pathlib import Path
-          from publication_support import reel_publication_day, reel_slot_is_open
-
-          now = datetime.now(timezone.utc)
-          day = reel_publication_day(now)
-          history = json.loads(Path("automation/reel-history.json").read_text(encoding="utf-8"))
-          eligible = reel_slot_is_open(now, os.environ["GITHUB_EVENT_NAME"])
-          if not eligible:
-              print("::notice::Fuera de horario en Santo Domingo; se omite este intento sin publicar.")
-          already_published = any(
-              item.get("idempotencyKey") == f"reel:{day}" and item.get("instagramMediaId")
-              for item in history
-          )
-          print(f"Fecha local: {day}; reel ya publicado: {already_published}")
+          from reel_cinematic_gate import slot_decision
+          decision = slot_decision(Path.cwd(),datetime.now(timezone.utc),os.environ["GITHUB_EVENT_NAME"],os.environ.get("CAMP",""))
+          print(f"::notice::Fecha local: {decision['day']}; estado: {decision['reason']}")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              print(f"day={day}", file=output)
-              print(f"produce={'true' if eligible and not already_published else 'false'}", file=output)
+              print(f"day={decision['day']}", file=output)
+              print(f"produce={'true' if decision['produce'] else 'false'}", file=output)
           PY
       - uses: actions/setup-python@v6
         if: steps.slot.outputs.produce == 'true'
@@ -77,16 +62,6 @@ jobs:
           cache: pip
           cache-dependency-path: |
             automation/requirements.txt
-      - uses: actions/setup-node@v6
-        if: steps.slot.outputs.produce == 'true'
-        with:
-          node-version: 24
-          cache: npm
-      - uses: actions/cache@v4
-        if: steps.slot.outputs.produce == 'true'
-        with:
-          path: /home/runner/.cache/campeach-voice
-          key: campeach-elevenlabs-spanish-story-v2
       - name: Instalar herramientas
         if: steps.slot.outputs.produce == 'true'
         run: |
@@ -109,15 +84,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # One slot, one publisher. A date-specific READY pointer is created
-          # only after assets and narration are reviewed and staged privately.
-          if [[ -f "automation/cinematic-ready/$PUBLICATION_DAY.json" ]]; then
-            python scripts/reel_cinematic_job.py --camp "$CAMP" --publication-day "$PUBLICATION_DAY"
-          else
-            echo "::notice::No hay un paquete cinematográfico preparado para hoy; se conserva el flujo existente."
-            python scripts/reel_elevenlabs.py --preflight
-            python scripts/cloud-daily-reel-hyperframes.py --camp "$CAMP" --publication-day "$PUBLICATION_DAY"
-          fi
+          # No legacy fallback. An absent READY pointer skips until the next retry.
+          python scripts/reel_cinematic_job.py --camp "$CAMP" --publication-day "$PUBLICATION_DAY"
       - name: Guardar diagnóstico privado del Reel
         if: always() && steps.slot.outputs.produce == 'true'
         uses: actions/upload-artifact@v4
@@ -133,13 +101,14 @@ jobs:
         if: steps.slot.outputs.produce == 'true'
         id: asset
         env:
+          PYTHONPATH: scripts
           PUBLICATION_DAY: ${{ steps.slot.outputs.day }}
         shell: bash
         run: |
           set -euo pipefail
           git config user.name "Campeach Automation"
           git config user.email "campingsrd@gmail.com"
-          output=$(python -c 'import json; print(json.load(open("automation/work/result.json", encoding="utf-8"))["output"])')
+          output=$(python -c 'import json; from pathlib import Path; from reel_cinematic_gate import verify_cinematic_result; from reel_cinematic import filehash; r=verify_cinematic_result(json.load(open("automation/work/result.json", encoding="utf-8"))); assert filehash(Path(r["output"]))==r["sha256"], "Unexpected MP4 hash"; print(r["output"])')
           sync_main() {
             local delay
             for delay in 0 4 12 24; do
@@ -193,11 +162,12 @@ jobs:
           from pathlib import Path
           import requests
           from publication_support import verify_reel_publication
+          from reel_cinematic_gate import verify_cinematic_result
           from daily_reservations import (AlreadyPublished, acquire_claim, remote_snapshot, verify_claim,
                                           record_confirmed_receipt)
 
           root = Path.cwd()
-          result = json.loads((root / "automation/work/result.json").read_text(encoding="utf-8"))
+          result = verify_cinematic_result(json.loads((root / "automation/work/result.json").read_text(encoding="utf-8")))
           verify_reel_publication(
               result, datetime.now(timezone.utc), os.environ["GITHUB_EVENT_NAME"], os.environ["PUBLICATION_DAY"]
           )

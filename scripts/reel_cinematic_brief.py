@@ -13,7 +13,8 @@ ROOT=Path(__file__).resolve().parents[1]
 # Each hook and title is independently varied, and never reused as an opening.
 HOOKS={
  "monsenor":[
-    ("¿Dos sillas y un plan diferente?","DOS SILLAS, UN PLAN"),
+    ("¿Te sentarías aquí todo el fin de semana?","¿UN FINDE AQUÍ?"),
+    ("¿Y si hacemos una pausa aquí?","UNA PAUSA JUNTO AL AGUA"),
     ("¿Qué tal una pausa junto al agua?","PAUSA JUNTO AL AGUA"),
     ("¿Un fin de semana frente a la presa?","ESCAPA A BONAO"),
     ("¿Con quién compartirías esta vista?","ESCAPADA FRENTE AL AGUA"),
@@ -30,10 +31,10 @@ HOOKS={
 # Distinct body phrasing rotates alongside the opening and visible subject.
 SCENES={
  "monsenor":[
-    ("chairs-by-reservoir",.1,.5,["Mira esta vista frente a la presa.","Dos sillas para mirar el paisaje."],"FRENTE A LA PRESA"),
+    ("camping-view-reservoir",.1,1,["Mira esta vista frente a la presa.","Qué paisaje junto al agua."],"FRENTE A LA PRESA"),
     ("tent-close",.1,.5,["En Monseñor, Bonao, puedes acampar.","Un lugar para montar tu carpa."],"MONSEÑOR · BONAO"),
     ("tent-and-reservoir",.1,.5,["Entre árboles y junto al agua.","El agua y los árboles te acompañan."],"EL PAISAJE"),
-    ("kayaks-on-shore",.1,1,["Mira los kayaks junto a la orilla.","Los kayaks están junto al agua."],"JUNTO AL AGUA"),
+    ("kitchen-view",.1,1,["Mira este espacio de cocina.","Así se ve el área de cocina."],"ESPACIO DE COCINA"),
     ("campsite-reservoir",2.8,.5,["Comenta INFO y recibe la ficha.","Escribe INFO y te mandamos la ficha."],"COMENTA INFO"),
  ],
  "villa-altagracia":[
