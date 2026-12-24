@@ -1,0 +1,22 @@
+name: Prueba autorizada carrusel Dots Santiago 2026-12-24
+on:
+  push:
+    branches: [manual/dots-carousel-test-20261224]
+permissions:
+  contents: write
+concurrency:
+  group: campeach-manual-dots-carousel-20261224
+  cancel-in-progress: false
+jobs:
+  publish-once:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Publicar una sola prueba y registrar confirmación
+        env:
+          ADMIN_TOKEN: ${{ secrets.CAMPEACH_ADMIN_API_TOKEN }}
+        run: python3 scripts/publish-oneoff-dots-carousel-20261224.py
