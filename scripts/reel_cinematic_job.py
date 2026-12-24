@@ -24,7 +24,24 @@ VERIFIED_SHOTS={"villa-altagracia":{
     "1Od_B2C7x-n-gAi8uT7jglcBzuC7O_kOX": {"camping":(0,10.4)},
     "1Zz7EltKfGrmz94HmebUmtFf-jeFcEbVS": {"cabin":(1.6,8.6)},
     "1YM3JzUlp1S9uJf87XVqJWe-3il-eSNmb": {"cabin-and-tents":(4.15,7.62)},
+},
+"monsenor":{
+    # Original 4K frames inspected Dec 24; do not extend into the sky.
+    "1UHtaE5UJDfQUnpP3tWcHb80MmQ5q20Dx": {
+        "tent-close":(0.1,2.0), "campsite-reservoir":(2.8,5.4)},
+    "1NcN1-ju9rLkHr-rcBfbHhodjPVgidy3D": {"tent-and-reservoir":(0.1,2.1)},
+    "1NXOA-Fr_9Ec0K6cJAXlGiJr3o4Jo_eC3": {"chairs-by-reservoir":(0.1,2.3)},
+    # Kayaks are on land. Never represent this as footage of paddling.
+    "1UAbf_HuKgJy_CpbOCQhGkjs2RvTydAMp": {"kayaks-on-shore":(0.1,5.6)},
 }}
+# Hashes bind the new map to the exact inspected original bytes, even if a
+# same-ID file were subsequently replaced in Drive.
+VERIFIED_SHOT_HASHES={
+    "1UHtaE5UJDfQUnpP3tWcHb80MmQ5q20Dx":"861ce4e263033e3638e6db026298b9253aeb755fe402bc9d52dbfa9882545692",
+    "1NcN1-ju9rLkHr-rcBfbHhodjPVgidy3D":"117a5feea407cc76237d7fe6aa9e087875e4bbe5d4286538c68cb6fca2197221",
+    "1NXOA-Fr_9Ec0K6cJAXlGiJr3o4Jo_eC3":"baa8cfcae2bdbc1537a069586ab64fb713ae0b325199faff3b2fd67e3075fc64",
+    "1UAbf_HuKgJy_CpbOCQhGkjs2RvTydAMp":"b2c188544673bb7f8c7c2d1f543dcc9599dae63bedcff5feaaf16bf8ca99afcf",
+}
 HASH_RE=re.compile(r"[0-9a-f]{64}")
 ID_RE=re.compile(r"[A-Za-z0-9_-]{20,100}")
 AI_DISCLOSURE_VERSION="2026-12-24-v1"
@@ -98,6 +115,15 @@ def check_package(data,pointer,day):
             roles=VERIFIED_SHOTS[pointer["camp_id"]].get(check_id(s.get("drive_file_id")),{})
             if s.get("shot_role") not in roles:
                 raise ValueError("Unverified shot or visual role")
+            expected_hash=VERIFIED_SHOT_HASHES.get(s["drive_file_id"])
+            if expected_hash and s.get("video_sha256")!=expected_hash:
+                raise ValueError("Original differs from exact inspected bytes; re-review required")
+            if s["shot_role"]=="kayaks-on-shore":
+                # Conservative guard for explicit motion/action claims; reviewed_match
+                # still requires visual/editorial review, not automatic language inference.
+                text=s.get("spoken_text","").casefold()
+                if re.search(r"\b(?:rem(?:amos|ando|an|a|ar|o)|naveg(?:amos|ando|an|a|ar|o)|surc(?:amos|ando|an|a|ar|o)|paseo en kayak)\b",text):
+                    raise ValueError("Kayaks on shore do not depict paddling")
         else:
             raise ValueError("Unexpected source kind")
         check_id(s.get("voice_drive_file_id"))
