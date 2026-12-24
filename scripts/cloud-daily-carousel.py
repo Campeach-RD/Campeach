@@ -21,14 +21,16 @@ ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / "automation" / "work"
 OUTPUT = ROOT / "public" / "carousels"
 HISTORY = ROOT / "automation" / "carousel-history.json"
-# Only the four destinations with vetted original photos, sourced details, and public fichas.
-# Ocoa stays held until its new PDF is confirmed in the live INFO route; Jarabacoa is relocated.
-PRIORITY = ["el-valle", "santiago", "villa-altagracia", "monsenor"]
+# Only five destinations with vetted original photos, sourced details, and public fichas.
+# Ocoa's replacement PDF and live INFO path were verified Dec 24. Jarabacoa remains held.
+PRIORITY = ["el-valle", "ocoa", "santiago", "villa-altagracia", "monsenor"]
 STRATEGY = "2026-12-18-photo-editorial"
 # Curated, visually inspected originals from the respective Fotos folders, not screenshots.
 PREFERRED_PHOTOS = {
     "el-valle": ("1CfiQwED8-MSZ3lEkrye57cbPwRyBPwm-", "1MOEBWFSyOTDWWB-OPU48o5CbkFL10WXp",
                  "1LRs7kd2hiZG1caKUNHIG-2RQbPrLAuMx", "1QHWRGMPPmNyM19gC39TKFY9N6Ve8THCp"),
+    "ocoa": ("1S0UpDVqCnKOlzsCEhYJLzkcrlAG47HYo", "1dYUcjvbWd3E5-zeXtOtJrdAWQfHPzoS-",
+             "1Ifte-0oh_sLL_N29YrbyJvtZ7ko6svdN", "1b8ddcIb416aY988XB-peNuomCCtal_x_"),
     "santiago": ("1a-dGbTms27Zb34L6rJqTod-eBaMRxNeW", "1SbCfAtCjV8XhG3RbQhiVV1Yc0HXcZD4x",
                  "1LI7oEoYkhOgOSmQH6oIXqBDA9FyAJzyU", "1BVM77K2TC6FGxnMyUNQKKBozc0vKmqG3"),
 }
@@ -104,6 +106,15 @@ def public_ficha_available(url):
     except (requests.RequestException, OSError, HTTPError):
         return False
 
+def original_candidate(camp, name):
+    # Ocoa's Fotos folder contains duplicate "Copia de ..." files. Restrict it
+    # to the observed Samsung and Panasonic camera names, not exported or copied media.
+    if camp == "ocoa":
+        return bool(re.fullmatch(r"(?:\d{8}_\d{6}|P\d+(?: \(\d+\))?)\.jpe?g", name, re.I))
+    if camp == "santiago":
+        return bool(re.fullmatch(r"P[0-9]+\.JPG", name, re.I))
+    return True
+
 def generate(client, camps, history, catalog, stamp, *, ficha_available=public_ficha_available):
     if any(r.get("date") == stamp and r.get("instagramMediaId") for r in history):
         raise ValueError(f"Ya hay un carrusel registrado para {stamp}")
@@ -122,7 +133,7 @@ def generate(client, camps, history, catalog, stamp, *, ficha_available=public_f
         preferred = {id_: rank for rank, id_ in enumerate(PREFERRED_PHOTOS.get(camp, ()))}
         # Santiago also has archived third-party social exports. Use its actual camera sequence.
         candidates = sorted((i for i in found if i["id"] not in recently_used
-                             and (camp != "santiago" or re.fullmatch(r"P[0-9]+\.JPG", i["name"], re.I))),
+                             and original_candidate(camp, i["name"])),
                             key=lambda i: (preferred.get(i["id"], len(preferred)), i["name"].casefold(), i["id"]))
         assets = []
         for item in candidates:
@@ -133,7 +144,7 @@ def generate(client, camps, history, catalog, stamp, *, ficha_available=public_f
                                       params={"supportsAllDrives": "true"}, timeout=180)
                 response.raise_for_status()
                 with Image.open(BytesIO(response.content)) as photo:
-                    if camp == "santiago" and not (photo.getexif().get(271) and photo.getexif().get(272)):
+                    if camp in {"santiago", "ocoa"} and not (photo.getexif().get(271) and photo.getexif().get(272)):
                         raise ValueError("No camera metadata")
                     assets.append((item["id"], exact_crop(photo)))
             except (UnidentifiedImageError, OSError, ValueError):
@@ -171,7 +182,7 @@ def verify_candidate(result, receipts, day):
     camp = result.get("campId")
     if result.get("date") != day.isoformat() or result.get("strategyVersion") != STRATEGY:
         raise RuntimeError("Carrusel antiguo o de fecha distinta")
-    if camp not in PRIORITY or camp not in order_new_destinations(PRIORITY, receipts, day):
+    if camp not in PRIORITY or camp not in order_new_destinations(camp_order(PRIORITY, [], day), receipts, day):
         raise RuntimeError("Campamento no habilitado o repetido hoy/ayer")
     if not ready_for_carousel(receipts, day):
         raise RuntimeError("Falta el Reel diario confirmado o ya hay carrusel")
