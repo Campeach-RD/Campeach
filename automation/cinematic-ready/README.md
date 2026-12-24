@@ -71,10 +71,30 @@ Private manifest fields:
 
 ## Current limitations
 
-Only Eco Aldea (`villa-altagracia`) has an inspected original shot map with IDs,
-roles and permissible visual timestamp ranges. Four real original files were
-visually reviewed. Pending other destinations, actual private package staging
+Eco Aldea (`villa-altagracia`) and Monseñor (`monsenor`) have inspected original shot maps with IDs, roles and permissible visual timestamp ranges. Four original files per destination were reviewed. Monseñor's approved clips are bound to exact SHA256, including tent close, campsite and reservoir, chairs by shore, and kayaks on the grass (no claim of visible paddling). Pending other destinations, actual private package staging
 and an unattended successful service-account preparation, the rollout is not
 yet complete. No fake generated opening and no repeat-fallback to old clear
 cards after READY. The ordinary daily fallback remains until packages exist.
 Do not say the new format is running daily until confirmed. 
+
+
+# Monseñor shot map expansion (after PR #20)
+
+Exact inspected originals and SHA256 are in the proposed script. Five scenes may be assembled using the following roles and **only** the inspected intervals:
+
+- Tent-close 0.1–2.0s, slow 0.5× if needed; visual tent only.
+- Campsite-reservoir 2.8–5.4s, do not include the final sky view.
+- Tent-and-reservoir 0.1–2.1s, legs visible, tent and reservoir in background.
+- Chairs-by-reservoir 0.1–2.3s; two chairs overlooking the water.
+- Kayaks-on-shore 0.1–5.6s; no actual paddling or boating is visible.
+
+Illustrative planning only, no generated narration:
+"¿Dormir frente a la presa?" / "Despierta con el paisaje de la presa." /
+"Dos sillas, una vista que da paz." / "Mira los kayaks junto a la orilla." /
+"Comenta INFO y recibe la ficha."
+Actual speech must be created/supplied through the approved workflow and its
+measured lengths must be checked. The hypothetical lengths (2.5,3.3,3.7,3.3,3.4s)
+fit 18.2s with pauses and slow pans. No actual media render or publish.
+
+Guard new map to exact original hashes; a changed same-ID file fails.
+Three additional tests pass (map/hash/interval, invalid ranges, no false paddling).
