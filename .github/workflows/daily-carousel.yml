@@ -13,6 +13,11 @@ on:
         description: "ID opcional del campamento"
         required: false
         type: string
+      recover_without_reel:
+        description: "Recuperar carrusel sin Reel confirmado (solo ventana diaria segura)"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -43,6 +48,7 @@ jobs:
         id: slot
         env:
           CAROUSEL_CRON: ${{ github.event.schedule }}
+          CAROUSEL_MANUAL_RECOVERY: ${{ inputs.recover_without_reel }}
         run: |
           python3 - <<'PY'
           import json, os
@@ -58,7 +64,7 @@ jobs:
           local_day=date.fromisoformat(day)
           # Any legitimate scheduled attempt can reserve a distinct carousel even
           # when the cinematic Reel package was unavailable. No legacy fallback.
-          without_reel=final_carousel_attempt(now,os.environ["GITHUB_EVENT_NAME"],os.environ.get("CAROUSEL_CRON"))
+          without_reel=final_carousel_attempt(now,os.environ["GITHUB_EVENT_NAME"],os.environ.get("CAROUSEL_CRON"),os.environ.get("CAROUSEL_MANUAL_RECOVERY")=="true")
           due=(carousel_due(now,os.environ["GITHUB_EVENT_NAME"],history)
                and not already_published(rows,"carousel",local_day)
                and (ready_for_carousel(rows,local_day) or without_reel))

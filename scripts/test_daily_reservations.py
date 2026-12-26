@@ -27,6 +27,12 @@ class ReservationUnitTests(unittest.TestCase):
               (23,31,"30 19,21 * * *"),(23,5,"05 23 * * *"),(23,55,"05 23 * * *")):
             self.assertTrue(final_carousel_attempt(datetime(2026,12,25,hour,minute,tzinfo=timezone.utc),"schedule",cron))
 
+    def test_explicit_manual_recovery_same_worker_day(self):
+        for hour,minute,flag,expected in ((19,29,True,False),(19,30,True,True),
+              (21,30,False,False),(21,30,True,True),(23,55,True,True),(0,5,True,False)):
+            self.assertEqual(final_carousel_attempt(datetime(2026,12,25,hour,minute,tzinfo=timezone.utc),"workflow_dispatch","",flag),expected)
+        self.assertFalse(final_carousel_attempt(datetime(2026,12,25,21,30,tzinfo=timezone.utc),"push","",True))
+
     def test_empty_fallback_and_immutable_distinct_claims(self):
         state=empty_reservation(DAY)
         carousel=proposed_claim(state,[],DAY,"carousel","ocoa")

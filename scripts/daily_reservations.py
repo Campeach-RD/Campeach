@@ -42,12 +42,14 @@ def _camp(camp):
         raise ValueError("Campamento de reserva inválido")
     return canonical_camp(camp)
 
-def final_carousel_attempt(now,event_name,cron):
-    """Any configured scheduled slot, while the Worker UTC key is still today’s."""
+def final_carousel_attempt(now,event_name,cron,manual_recovery=False):
+    """Configured schedule or explicitly authorized recovery; same Worker date."""
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError("Timestamp con zona requerido")
     utc=now.astimezone(timezone.utc)
-    return (event_name=="schedule" and cron in {"30 19,21 * * *","17 20,22 * * *","05 23 * * *"}
+    eligible=((event_name=="schedule" and cron in {"30 19,21 * * *","17 20,22 * * *","05 23 * * *"})
+              or (event_name=="workflow_dispatch" and manual_recovery is True))
+    return (eligible
             and utc.date()==now.astimezone(AST).date()
             and (utc.hour,utc.minute)>=(19,30))
 
