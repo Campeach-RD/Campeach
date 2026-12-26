@@ -2020,5 +2020,25 @@
     "strategyVersion": "2026-12-18-photo-editorial",
     "origin": "dots-recovery",
     "instagramMediaId": "18036331208861934"
+  },
+  {
+    "date": "2026-12-26",
+    "campId": "el-valle",
+    "files": [
+      "1MOEBWFSyOTDWWB-OPU48o5CbkFL10WXp",
+      "1LRs7kd2hiZG1caKUNHIG-2RQbPrLAuMx",
+      "1QHWRGMPPmNyM19gC39TKFY9N6Ve8THCp",
+      "1CdbAWfCwc4XMscNrEHTUUbShl2G151eg"
+    ],
+    "outputs": [
+      "public/carousels/2026-12-26-el-valle-01.jpg",
+      "public/carousels/2026-12-26-el-valle-02.jpg",
+      "public/carousels/2026-12-26-el-valle-03.jpg",
+      "public/carousels/2026-12-26-el-valle-04.jpg"
+    ],
+    "caption": "🏕️ Acampa frente al mar: Playa El Valle.\n📍 El Valle, Samaná\n\nAcampa frente a la playa. Hay baños y duchas, y restaurante con costo adicional. Si reservas una carpa instalada, lleva tus sábanas, almohadas y toallas. Confirma condiciones, disponibilidad y tarifa final con Campeach antes de viajar. Guarda la idea para tu próxima escapada. Comenta INFO y te enviamos la ficha por DM.\n\n#CampeachRD #CampingRD #RepublicaDominicana",
+    "contentAngle": "experience",
+    "strategyVersion": "2026-12-18-photo-editorial",
+    "instagramMediaId": "18142722028734585"
   }
 ]
