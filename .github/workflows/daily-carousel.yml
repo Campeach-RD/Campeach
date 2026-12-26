@@ -56,7 +56,7 @@ jobs:
           day = reel_publication_day(now)
           rows=read_receipts(Path.cwd())
           local_day=date.fromisoformat(day)
-          # The final scheduled attempt can reserve a distinct carousel even
+          # Any legitimate scheduled attempt can reserve a distinct carousel even
           # when the cinematic Reel package was unavailable. No legacy fallback.
           without_reel=final_carousel_attempt(now,os.environ["GITHUB_EVENT_NAME"],os.environ.get("CAROUSEL_CRON"))
           due=(carousel_due(now,os.environ["GITHUB_EVENT_NAME"],history)

@@ -18,13 +18,14 @@ import daily_reservations as reservations
 DAY=date(2026,12,25)
 
 class ReservationUnitTests(unittest.TestCase):
-    def test_final_fallback_window_uses_real_schedule_and_same_worker_day(self):
-        for hour,minute,event,cron in ((19,30,"schedule","30 19,21 * * *"),
-              (22,17,"schedule","17 20,22 * * *"),(23,4,"schedule","05 23 * * *"),
-              (23,5,"workflow_dispatch","05 23 * * *"),(0,5,"schedule","05 23 * * *")):
+    def test_fallback_any_configured_schedule_same_worker_day(self):
+        for hour,minute,event,cron in ((19,29,"schedule","30 19,21 * * *"),
+              (23,5,"workflow_dispatch","05 23 * * *"),(0,5,"schedule","05 23 * * *"),
+              (23,31,"schedule","unknown"),(23,31,"schedule","")):
             self.assertFalse(final_carousel_attempt(datetime(2026,12,25,hour,minute,tzinfo=timezone.utc),event,cron))
-        self.assertTrue(final_carousel_attempt(datetime(2026,12,25,23,5,tzinfo=timezone.utc),"schedule","05 23 * * *"))
-        self.assertTrue(final_carousel_attempt(datetime(2026,12,25,23,55,tzinfo=timezone.utc),"schedule","05 23 * * *"))
+        for hour,minute,cron in ((19,30,"30 19,21 * * *"),(22,17,"17 20,22 * * *"),
+              (23,31,"30 19,21 * * *"),(23,5,"05 23 * * *"),(23,55,"05 23 * * *")):
+            self.assertTrue(final_carousel_attempt(datetime(2026,12,25,hour,minute,tzinfo=timezone.utc),"schedule",cron))
 
     def test_empty_fallback_and_immutable_distinct_claims(self):
         state=empty_reservation(DAY)
