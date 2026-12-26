@@ -1,0 +1,116 @@
+name: Validación sin publicar de recuperación manual
+on:
+  push:
+    branches: ["validation/carousel-manual-recovery"]
+permissions:
+  contents: read
+jobs:
+  sin-publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            automation
+            worker
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-liberation
+          python -m pip install -r automation/requirements.txt
+      - name: Probar concurrencia CAS real, recibos y preparación
+        run: |
+          python -m unittest discover -s scripts -p test_daily_reservations.py
+          python -m unittest discover -s scripts -p test_content_strategy.py
+          python -m unittest discover -s scripts -p test_carousel_editorial.py
+          python -m unittest discover -s scripts -p test_content_receipts.py
+          python -m unittest discover -s scripts -p test_daily_slot_plan.py
+          python -m unittest discover -s scripts -p test_publication_support.py
+      - name: Simular cierre sin Reel con cuenta de servicio y remoto Git local
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$GOOGLE_SERVICE_ACCOUNT_JSON"
+          PYTHONPATH=scripts python - <<'PY'
+          import json,sys,importlib.util,subprocess,tempfile,shutil
+          from datetime import date
+          from pathlib import Path
+          from unittest.mock import patch
+          from PIL import Image
+          from content_receipts import ready_for_carousel, read_receipts
+          from daily_reservations import (AlreadyPublished,ClaimConflict,remote_snapshot,acquire_claim,
+                                           verify_claim,reservation_path,record_confirmed_receipt)
+          day=date(2026,12,25)
+          source=Path.cwd()
+          spec=importlib.util.spec_from_file_location('pipeline','scripts/cloud-daily-carousel.py')
+          p=importlib.util.module_from_spec(spec);spec.loader.exec_module(p)
+          def git(cwd,*args):
+              return subprocess.check_output(["git",*args],cwd=cwd,stderr=subprocess.STDOUT).decode().strip()
+          with tempfile.TemporaryDirectory(prefix="campeach-test-only-") as tmp:
+              work=Path(tmp)
+              remote=work/'remote.git'; root=work/'checkout'; other=work/'later-reel'
+              git(work,'init','--bare',str(remote));git(work,'clone',str(remote),str(root))
+              git(root,'checkout','-b','main')
+              git(root,'config','user.name','Test only');git(root,'config','user.email','test@example.invalid')
+              (root/'automation').mkdir();(root/'worker').mkdir()
+              for name in ('reel-history.json','carousel-history.json','manual-publications.json'):
+                  shutil.copyfile(source/'automation'/name,root/'automation'/name)
+              shutil.copyfile(source/'worker/catalog.generated.json',root/'worker/catalog.generated.json')
+              git(root,'add','automation','worker');git(root,'commit','-m','Test fixture only')
+              git(root,'push','-u','origin','main');git(work,'clone','-b','main',str(remote),str(other))
+              before=remote_snapshot(root,day)
+              assert not before.reservation['claims'] and not before.planned_reel
+              assert not ready_for_carousel(before.receipts,day)
+              assert p.eligible_order(before.receipts,[],day)==[]
+              # Uses only the actual service account to read original photos.
+              # The reservation push is to the TEMP local bare repo above.
+              with patch.object(p,'ROOT',root),patch.object(p,'WORK',root/'automation/work'),patch.object(p,'OUTPUT',root/'public/carousels'),patch.object(p,'HISTORY',root/'automation/carousel-history.json'),patch.object(p,'local_day',return_value=day),patch.object(sys,'argv',['cloud-daily-carousel.py','--publication-day',day.isoformat(),'--reserve','--allow-without-reel']):
+                  p.main()
+              result=json.loads((root/'automation/work/carousel-result.json').read_text())
+              snap=remote_snapshot(root,day)
+              camp=result['campId']
+              assert snap.reservation['claims']=={'carousel':camp}
+              assert not ready_for_carousel(snap.receipts,day)
+              assert p.verify_candidate(result,snap.receipts,day,reservation=snap.reservation,allow_without_reel=True,require_reservation=True)
+              assert len(set(result['files']))==4 and result['strategyVersion']==p.STRATEGY
+              assert 'Comenta INFO' in result['caption'] and 'RD$' not in result['caption']
+              for path in result['outputs']:
+                  with Image.open(root/path) as im:
+                      im.load();assert im.size==(1080,1350) and im.format=='JPEG'
+              # Real races are tested in unittest above. This verifies a Reel
+              # retry later in the same day cannot claim the selected camp.
+              try: acquire_claim(other,day,'reel',camp)
+              except ClaimConflict: pass
+              else: raise AssertionError('Later Reel collision must fail')
+              alternate=next(c for c in ('ocoa','el-valle','monsenor') if c!=camp)
+              pair=acquire_claim(other,day,'reel',alternate)
+              assert pair['claims']=={'carousel':camp,'reel':alternate}
+              assert verify_claim(pair,snap.receipts,day,'carousel',camp)
+              assert verify_claim(pair,snap.receipts,day,'reel',alternate)
+              print('NO_REEL_FALLBACK:',camp,'ORIGINALS:',json.dumps(result['files']))
+              print('LATE_REEL_ALLOWED_ONLY_DISTINCT:',alternate)
+              # Simulate already accepted media IDs; persist exact receipts
+              # through the same CAS on local bare repo, never contact Worker.
+              result["instagramMediaId"]="TEST-CAROUSEL-RECEIPT"
+              reel_result={"campId":alternate,"publicationDate":day.isoformat(),
+                           "instagramMediaId":"TEST-REEL-RECEIPT","idempotencyKey":f"reel:{day}",
+                           "strategyVersion":"2026-12-24-cinematic-matched"}
+              assert record_confirmed_receipt(root,day,"carousel",result)
+              assert record_confirmed_receipt(other,day,"reel",reel_result)
+              final=remote_snapshot(root,day)
+              assert final.reservation["claims"]==pair["claims"]
+              assert any(r.get("instagramMediaId")=="TEST-CAROUSEL-RECEIPT" for r in final.receipts)
+              assert any(r.get("instagramMediaId")=="TEST-REEL-RECEIPT" for r in final.receipts)
+              assert not record_confirmed_receipt(root,day,"carousel",result)
+              assert not record_confirmed_receipt(other,day,"reel",reel_result)
+              assert not ready_for_carousel(final.receipts,day)
+              print('CONFIRMED-RECEIPT-CAS-LOCAL: both histories preserved, claim intact, duplicate commit refused')
+              print('No Instagram, no main pushes, no remote asset upload: only local temporary Git.')
+          PY
