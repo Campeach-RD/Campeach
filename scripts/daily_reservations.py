@@ -43,13 +43,13 @@ def _camp(camp):
     return canonical_camp(camp)
 
 def final_carousel_attempt(now,event_name,cron):
-    """Only last scheduled recovery, while the Worker's UTC key is still today's."""
+    """Any configured scheduled slot, while the Worker UTC key is still today’s."""
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError("Timestamp con zona requerido")
     utc=now.astimezone(timezone.utc)
-    return (event_name=="schedule" and cron=="05 23 * * *"
+    return (event_name=="schedule" and cron in {"30 19,21 * * *","17 20,22 * * *","05 23 * * *"}
             and utc.date()==now.astimezone(AST).date()
-            and (utc.hour,utc.minute)>=(23,5))
+            and (utc.hour,utc.minute)>=(19,30))
 
 def reservation_path(day):
     return f"automation/daily-reservations/{_day(day).isoformat()}.json"
