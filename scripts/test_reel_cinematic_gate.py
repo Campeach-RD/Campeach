@@ -44,6 +44,13 @@ class GateTest(unittest.TestCase):
         self.assertEqual(verify_cinematic_result(result),result)
         for bad in ({"flowUsed":False},{"openingRecord":{}},{"strategyVersion":"legacy"},{"sceneSourceRanges":[]}):
             with self.assertRaises(ValueError): verify_cinematic_result({**result,**bad})
+    def test_1030_ast_prep_requires_ready(self):
+        now=datetime(2026,12,25,14,30,tzinfo=timezone.utc)
+        self.assertEqual(slot_decision(self.root,now,"schedule")["reason"],"awaiting-fresh-cinematic-package")
+        self.write()
+        self.assertTrue(slot_decision(self.root,now,"schedule")["produce"])
+        self.assertFalse(slot_decision(self.root,now.replace(minute=29),"schedule")["produce"])
+        self.assertFalse(slot_decision(self.root,datetime(2026,12,26,0,1,tzinfo=timezone.utc),"schedule")["produce"])
     def test_early_schedule_does_not_produce(self):
         self.write()
         self.assertFalse(slot_decision(self.root,datetime(2026,12,25,13,tzinfo=timezone.utc),"schedule")["produce"])
