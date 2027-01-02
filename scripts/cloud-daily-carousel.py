@@ -19,6 +19,10 @@ from daily_reservations import (AlreadyPublished, ClaimConflict, acquire_claim, 
 from google.auth.transport.requests import AuthorizedSession
 from google.oauth2 import service_account
 from PIL import Image, UnidentifiedImageError
+from pillow_heif import register_heif_opener
+from carousel_uniqueness import drive_hashes, photo_hashes, similar, used_photos, verify_unique_sources
+
+register_heif_opener()
 
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / "automation" / "work"
@@ -62,7 +66,7 @@ def children(client, folder):
     token = None
     while True:
         params = {"q": f"'{folder}' in parents and trashed = false",
-                  "pageSize": 1000, "fields": "nextPageToken,files(id,name,mimeType)",
+                  "pageSize": 1000, "fields": "nextPageToken,files(id,name,mimeType,md5Checksum,sha256Checksum,imageMediaMetadata(time))",
                   "supportsAllDrives": "true", "includeItemsFromAllDrives": "true"}
         if token:
             params["pageToken"] = token
@@ -73,6 +77,9 @@ def children(client, folder):
         token = page.get("nextPageToken")
         if not token:
             return
+
+def is_heif_name(name):
+    return str(name).lower().endswith((".heic", ".heif"))
 
 def list_images(client, root_folder):
     folder_type = "application/vnd.google-apps.folder"
@@ -85,7 +92,8 @@ def list_images(client, root_folder):
             continue
         seen.add(folder)
         for item in children(client, folder):
-            if item["mimeType"] in ("image/jpeg", "image/png"):
+            if (item["mimeType"] in ("image/jpeg", "image/png", "image/heic", "image/heif")
+                    or (item["mimeType"]=="application/octet-stream" and is_heif_name(item["name"]))):
                 yield item
             elif item["mimeType"] == folder_type and depth < 2:
                 queue.append((item["id"], depth + 1))
@@ -131,14 +139,24 @@ def generate(client, camps, history, catalog, stamp, *, ficha_available=public_f
         if not ficha_available(data.get("pdfUrl")):
             print(f"{camp}: ficha pública no verificable; se omite el carrusel con INFO")
             continue
-        recently_used = {f for r in history[-20:] if canonical_camp(r.get("campId") or "") == camp for f in r.get("files", [])}
+        used_ids, prior = used_photos(history,camp)
         found = list({i["id"]: i for i in list_images(client, FOLDERS[camp])}.values())
+        # Historical IDs still in Fotos give us exact Drive checksums even when
+        # the old receipt did not record a hash. Deleted/missing files cannot be inferred.
+        prior.extend(drive_hashes(i) for i in found if i["id"] in used_ids)
         preferred = {id_: rank for rank, id_ in enumerate(PREFERRED_PHOTOS.get(camp, ()))}
         # Santiago also has archived third-party social exports. Use its actual camera sequence.
-        candidates = sorted((i for i in found if i["id"] not in recently_used
+        candidates = sorted((i for i in found if i["id"] not in used_ids
+                             and not similar(drive_hashes(i),prior)
                              and original_candidate(camp, i["name"])),
                             key=lambda i: (preferred.get(i["id"], len(preferred)), i["name"].casefold(), i["id"]))
+        # Prefer new HEIC originals in Eco and recent actual capture time. Unknown
+        # dates keep the stable curated/name order rather than assuming upload date.
+        candidates.sort(key=lambda i:(i.get("imageMediaMetadata") or {}).get("time") or "",reverse=True)
+        if camp=="villa-altagracia":
+            candidates.sort(key=lambda i:is_heif_name(i["name"]),reverse=True)
         assets = []
+        signatures = {}
         for item in candidates:
             if len(assets) == 4:
                 break
@@ -149,7 +167,15 @@ def generate(client, camps, history, catalog, stamp, *, ficha_available=public_f
                 with Image.open(BytesIO(response.content)) as photo:
                     if camp in {"santiago", "ocoa"} and not (photo.getexif().get(271) and photo.getexif().get(272)):
                         raise ValueError("No camera metadata")
-                    assets.append((item["id"], exact_crop(photo)))
+                    if is_heif_name(item["name"]) and photo.format not in {"HEIF", "HEIC"}:
+                        raise ValueError("No parece original HEIF")
+                    crop=exact_crop(photo)
+                    signature=photo_hashes(response.content,crop)
+                    if similar(signature,[*prior,*signatures.values()]):
+                        print(f"Se omite foto idéntica o muy parecida: {item['id']}")
+                        continue
+                    signatures[item["id"]]=signature
+                    assets.append((item["id"],crop))
             except (UnidentifiedImageError, OSError, ValueError):
                 print(f"Se omite foto incompatible o pequeña: {item['id']}")
         if len(assets) < 4:
@@ -166,15 +192,21 @@ def generate(client, camps, history, catalog, stamp, *, ficha_available=public_f
             render_slide(photo, plan, index).save(path, "JPEG", quality=95, subsampling=0, optimize=True)
             outputs.append(path.relative_to(ROOT).as_posix())
         return {"date": stamp, "campId": camp, "files": [i for i, _ in assets], "outputs": outputs,
-                "caption": plan["caption"], "contentAngle": "experience", "strategyVersion": STRATEGY}
+                "caption": plan["caption"], "contentAngle": "experience", "strategyVersion": STRATEGY,
+                "sourcePhotoHashes": signatures}
     raise RuntimeError("Ningún destino tiene ficha pública verificable y 4 originales nuevos de calidad")
 
 def merge_manual_photo_history(history, receipts):
-    # Explicit Dot posts use the separate manual ledger. Their image IDs must also
-    # participate in the original-photo recency window, not merely the date guard.
-    extras = [row for row in receipts if row.get("receiptSource") == "manual-publications.json"
-              and row.get("format") == "carousel" and row.get("files")]
-    return sorted(list(history) + extras, key=lambda row: receipt_day(row) or date.min)
+    # Include all newly fetched confirmed automatic and manual photo receipts,
+    # without truncating the historical set or rewriting older rows.
+    combined=list(history)
+    seen={r.get("instagramMediaId") for r in combined if r.get("instagramMediaId")}
+    for row in receipts:
+        if row.get("format")=="carousel" and row.get("files") and row.get("instagramMediaId") not in seen:
+            combined.append(row)
+            if row.get("instagramMediaId"):
+                seen.add(row["instagramMediaId"])
+    return sorted(combined,key=lambda row:receipt_day(row) or date.min)
 
 def eligible_order(receipts, history, day, requested="", *, reservation=None,
                    planned_reel=None, allow_without_reel=False):
@@ -213,6 +245,7 @@ def verify_candidate(result, receipts, day, *, reservation=None,
     paths = [f"public/carousels/{day.isoformat()}-{camp}-{n:02}.jpg" for n in range(1,5)]
     if result.get("outputs") != paths or len(set(result.get("files") or [])) != 4:
         raise RuntimeError("El carrusel editorial necesita cuatro archivos originales y cuatro láminas")
+    verify_unique_sources(result,receipts,require_hashes=require_reservation)
     return True
 
 def main():
@@ -220,7 +253,7 @@ def main():
     parser.add_argument("--camp", default="")
     parser.add_argument("--publication-day", required=True)
     parser.add_argument("--reserve", action="store_true")
-    parser.add_argument("--allow-without-reel", action="store_true", help="Solo intento final y con reserva atómica")
+    parser.add_argument("--allow-without-reel", action="store_true", help="Solo ventana autorizada y con reserva atómica")
     args = parser.parse_args()
     if args.camp and args.camp not in PRIORITY:
         raise ValueError(f"Campamento no permitido: {args.camp}")
