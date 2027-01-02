@@ -6,14 +6,14 @@ rechecks on later attempts. No claim is taken until real media is verified.
 from datetime import date
 from pathlib import Path
 from content_receipts import read_receipts, already_published
-from publication_support import reel_publication_day,reel_slot_is_open
+from publication_support import reel_publication_day,reel_preparation_is_open
 from reel_cinematic import STYLE
 from reel_cinematic_job import load_pointer,pointer_for,AI_DISCLOSURE_VERSION
 from reel_opening_guard import SHA_RE
 
 def slot_decision(root,now,event,requested="",receipt_reader=read_receipts):
     day=reel_publication_day(now)
-    if not reel_slot_is_open(now,event):
+    if not reel_preparation_is_open(now):
         return {"day":day,"produce":False,"reason":"outside-santo-domingo-window"}
     if already_published(receipt_reader(root),"reel",date.fromisoformat(day)):
         return {"day":day,"produce":False,"reason":"reel-already-confirmed"}
