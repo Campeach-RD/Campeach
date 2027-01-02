@@ -198,6 +198,14 @@ def generate(client, camps, history, catalog, stamp, *, ficha_available=public_f
         if claim_candidate is not None and not claim_candidate(camp):
             print(f"{camp}: otro flujo reservó este campamento; se busca otro original válido")
             continue
+        # When review coverage is partial, place inspected scene labels in the
+        # two storytelling positions; the generic cover/CTA can use unlabelled originals.
+        inspected=[x for x in assets if x[0] in labels]
+        unknown=[x for x in assets if x[0] not in labels]
+        if len(inspected)==2 and len(unknown)==2:
+            assets=[unknown[0],*inspected,unknown[1]]
+        elif len(inspected)==1 and len(unknown)==3:
+            assets=[unknown[0],inspected[0],unknown[1],unknown[2]]
         plan = editorial(camp, data["name"], data["location"])
         OUTPUT.mkdir(parents=True, exist_ok=True)
         outputs = []
