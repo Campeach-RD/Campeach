@@ -8,29 +8,36 @@ from unittest.mock import Mock, patch
 class PublicationRecoveryTests(unittest.TestCase):
     def test_daily_carousel_and_confirmed_retry(self):
         for day in range(7, 14):
-            now = datetime(2026, 12, day, 19, 30, tzinfo=timezone.utc)
+            now = datetime(2026, 12, day, 15, 0, tzinfo=timezone.utc)
             self.assertTrue(carousel_due(now, 'schedule', []))
-            self.assertEqual(carousel_target(now, 'schedule'), now.replace(hour=20, minute=0))
+            self.assertEqual(carousel_target(now, 'schedule'), now.replace(hour=15, minute=30))
             prepared = {'date': now.date().isoformat()}
             self.assertTrue(carousel_due(now, 'schedule', [prepared]))
             confirmed = dict(prepared, instagramMediaId='123')
             self.assertFalse(carousel_due(now.replace(hour=21), 'schedule', [confirmed]))
             self.assertFalse(carousel_due(now.replace(hour=23), 'workflow_dispatch', [confirmed]))
             self.assertFalse(carousel_due(now.replace(hour=1), 'schedule', []))
-            self.assertFalse(carousel_due(now.replace(hour=18), 'schedule', []))
+            self.assertFalse(carousel_due(now.replace(hour=14, minute=59), 'schedule', []))
 
     def test_delayed_thursday_run_does_not_sleep_until_friday_evening(self):
         now=datetime(2026,12,4,10,11,tzinfo=timezone.utc)
-        self.assertEqual(carousel_target(now,'schedule'),datetime(2026,12,3,20,tzinfo=timezone.utc))
+        self.assertEqual(carousel_target(now,'schedule'),datetime(2026,12,3,15,30,tzinfo=timezone.utc))
     def test_regular_run_waits_only_until_same_day_publish_time(self):
-        now=datetime(2026,12,3,19,40,tzinfo=timezone.utc)
+        now=datetime(2026,12,3,15,10,tzinfo=timezone.utc)
         self.assertEqual((carousel_target(now,'schedule')-now).total_seconds(),1200)
+    def test_delayed_early_trigger_stays_inside_day_and_never_redoes_receipt(self):
+        for now in (datetime(2026,12,25,20,30,tzinfo=timezone.utc),
+                    datetime(2026,12,25,23,31,tzinfo=timezone.utc)):
+            self.assertTrue(carousel_due(now,'schedule',[]))
+            self.assertLess(carousel_target(now,'schedule'),now)
+            self.assertFalse(carousel_due(now,'schedule',[{'date':'2026-12-25','instagramMediaId':'actual'}]))
+        self.assertFalse(carousel_due(datetime(2026,12,26,0,1,tzinfo=timezone.utc),'schedule',[]))
     def test_manual_recovery_is_immediate(self):
         now=datetime(2026,12,5,12,tzinfo=timezone.utc)
         self.assertEqual(carousel_target(now,'workflow_dispatch'),now)
     def test_midnight_delay_uses_original_scheduled_day(self):
         now=datetime(2026,12,2,0,12,tzinfo=timezone.utc)
-        self.assertEqual(carousel_target(now,'schedule'),datetime(2026,12,1,20,tzinfo=timezone.utc))
+        self.assertEqual(carousel_target(now,'schedule'),datetime(2026,12,1,15,30,tzinfo=timezone.utc))
     def test_asset_is_bound_to_its_commit_and_not_the_website(self):
         url=media_url('public/carousels/2026-12-04-bonao-01.jpg','a'*40)
         self.assertIn('/'+('a'*40)+'/public/carousels/',url)
