@@ -1,0 +1,57 @@
+name: Candidatos adicionales para diversidad visual privada
+on:
+  push:
+    branches: ["validation/carousel-scene-diverse-candidates"]
+permissions:
+  contents: read
+jobs:
+  candidates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            automation
+            worker
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-liberation
+          python -m pip install -r automation/requirements.txt
+      - name: Obtener IDs de primeros candidatos de cada destino, sin subir archivos
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          set -euo pipefail
+          PYTHONPATH=scripts python - <<'PY'
+          import importlib.util,json,tempfile
+          from pathlib import Path
+          from unittest.mock import patch
+          from content_receipts import read_receipts
+          source=Path.cwd()
+          spec=importlib.util.spec_from_file_location('pipeline','scripts/cloud-daily-carousel.py')
+          p=importlib.util.module_from_spec(spec);spec.loader.exec_module(p)
+          history=p.merge_manual_photo_history(p.read_json(source/'automation/carousel-history.json',[]),read_receipts(source))
+          # Conservative simulated prior selection solely in memory for Eco.
+          history.append({"campId":"villa-altagracia","files":["1LIJYRyGU3-jKGOjnEt6cVMOsrWou7FWO","1sTtVA55s5wZ0kJTys7VJoM2Ba0QXKwzB","1ozqqwtFunt1a9qXN5QjeyXe7E9_O8gAJ","1WuDCoBtLT-s23xpitR9i98F6RFfIyLpB"]})
+          existing={"el-valle":["1Yhrxp2dv6uow03yYVX2rBbdXfS-1HECq","1FM3R-QrUDV_7ya6vi7BNKmvuhQwYPZ9U","1Xydcajq_txigAm8MMeYMz5ZN2MBe1ebj","1Ciy_Nj93XkyHZlxxN_3IqUSTM4Bz0yfJ"],"ocoa":["1G7GOzdHqLiskTh7Cw7jgJMZFxLvwHY03","1G6rAsylL1MmCTc7NFsAwnoeDGz8THX4S","1GaDHp_oFvVJUa93SmpO3aU3q4fjcoUAq","1GJBBL_xV4Q96TJGLk7GWo-RhmnK1AaV1"],"santiago":["1UHCMSbVl6B7Ds0QWFO4WL4Jqw-dAYc1s","12qt-dYQs4fTY_au4jwsW-CxlKw5QR7kp","1P-M06WK7uR9U2ZT8o-xhOIsgHyzCIaAm","1tRlIIPUYU1SQIJHYV3j_WS7V1Ne8vGfT"],"villa-altagracia":["1TQYbitq9zncJENEmSMCFL9GqQ_4oPvAy","1MhqJgB7wGduD49lIvJK3HySogyPoaMEQ","1hwGqVhRnNWuu-1Em2R7Fy4aqYqk99gSx","1QmEMr-FmRvOzDVfWOb7uWGq8_9X8DZtf"],"monsenor":["1Hx3g7iyjDS75WMNhMrqPVdvrvcPN7FI8","1wISRAG2G8wMPjsqU7VhlnvgibGY0I8Cz","1iRxF7sx5f6qaILy_VClzLBsuUpz9Jezk","1RRqfZzZgdaV78XdVMGgq0CjKRaiB65Ek"]}
+          for camp,ids in existing.items(): history.append({"campId":camp,"files":ids})
+          catalog=p.read_json(source/'worker/catalog.generated.json',{})
+          drive=p.session()
+          with tempfile.TemporaryDirectory() as d:
+              root=Path(d)
+              for camp,batches in {"el-valle":1,"ocoa":2,"santiago":3,"monsenor":1}.items():
+                  for number in range(batches):
+                      with patch.object(p,'ROOT',root),patch.object(p,'OUTPUT',root/'public/carousels'):
+                          try:
+                              result=p.generate(drive,[camp],history,catalog,'2027-01-04')
+                          except RuntimeError as e: print('NO_READY_CANDIDATES:',camp,str(e));break
+                          print('REVIEW_CANDIDATES:',camp,json.dumps(result['files']))
+                          history.append({"campId":camp,"files":result["files"],"sourcePhotoHashes":result["sourcePhotoHashes"]})
+          print('No publicación, no artifact, no pushes, archivos temporales eliminados.')
+          PY
