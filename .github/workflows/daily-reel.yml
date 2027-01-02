@@ -2,9 +2,11 @@ name: Reels de Campeach (diario · Flow cinematográfico)
 
 on:
   schedule:
-    # Iniciar producción después de las 11:00 AST, sin mantener un runner esperando.
-    # Reintentos con el mismo control diario si GitHub se retrasa.
-    - cron: "10 1,15,18,21,23 * * *"
+    # Preparación 10:30 AST; objetivo de publicación 11:00 AST.
+    # Reintentos escalonados del mismo día si GitHub demora el arranque.
+    - cron: "30,45 14 * * *"
+    - cron: "0,15 15 * * *"
+    - cron: "0 16,18,21,23 * * *"
   workflow_dispatch:
     inputs:
       camp:
@@ -97,6 +99,25 @@ jobs:
             automation/work/voice-audit.json
             automation/work/cinematic-audit.json
             automation/work/hyperframes-project/snapshots/
+      - name: Esperar hasta las 11:00 AST sin superar 30 minutos
+        if: steps.slot.outputs.produce == 'true'
+        env:
+          PYTHONPATH: scripts
+          PUBLICATION_DAY: ${{ steps.slot.outputs.day }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, time
+          from datetime import datetime, timezone
+          from pathlib import Path
+          from publication_support import reel_wait_seconds, verify_reel_publication
+          from reel_cinematic_gate import verify_cinematic_result
+          result=verify_cinematic_result(json.loads(Path("automation/work/result.json").read_text(encoding="utf-8")))
+          day=os.environ["PUBLICATION_DAY"]
+          seconds=reel_wait_seconds(datetime.now(timezone.utc),day)
+          if seconds: time.sleep(seconds)
+          verify_reel_publication(result,datetime.now(timezone.utc),os.environ["GITHUB_EVENT_NAME"],day)
+          PY
       - name: Guardar MP4 y obtener URL inmutable
         if: steps.slot.outputs.produce == 'true'
         id: asset
