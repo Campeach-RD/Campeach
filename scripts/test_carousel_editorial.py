@@ -5,7 +5,9 @@ from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import MagicMock, patch
-from PIL import Image
+from PIL import Image, ImageDraw, ImageEnhance
+import hashlib
+import random
 from carousel_editorial import exact_crop, editorial, render_slide
 from daily_reservations import ClaimConflict, empty_reservation, proposed_claim
 
@@ -22,6 +24,24 @@ class Response:
 def item(id, name, typ='image/jpeg'):
     return {'id':id,'name':name,'mimeType':typ}
 
+def source_image(ident,size=(1350,1600)):
+    # Spatially distinct deterministic test fixtures, not published media.
+    rng=random.Random(str(ident))
+    im=Image.new("RGB",size)
+    draw=ImageDraw.Draw(im)
+    for y in range(12):
+        for x in range(12):
+            value=rng.randrange(35,230)
+            draw.rectangle((size[0]*x//12,size[1]*y//12,size[0]*(x+1)//12,size[1]*(y+1)//12),
+                           fill=(value,value,value))
+    return im
+
+def synthetic_signatures(ids):
+    return {id_:{"sha256":hashlib.sha256(id_.encode()).hexdigest(),
+                "md5":hashlib.md5(id_.encode(),usedforsecurity=False).hexdigest(),
+                "dhash":value*16}
+            for id_,value in zip(ids,("0","f","a","5"))}
+
 class Drive:
     def __init__(self):
         self.read = []
@@ -36,7 +56,7 @@ class Drive:
         id = url.split('/')[-1].split('?')[0]
         self.read.append(id)
         data = BytesIO()
-        Image.new('RGB',(780,1087) if id=='small' else (1350,1600)).save(data,'JPEG')
+        source_image(id,(780,1087) if id=='small' else (1350,1600)).save(data,'JPEG')
         return Response(content=data.getvalue())
 
 class Tests(unittest.TestCase):
@@ -160,7 +180,7 @@ class Tests(unittest.TestCase):
                 id_=url.split('/')[-1].split('?')[0]
                 self.read.append(id_)
                 data=BytesIO()
-                im=Image.new('RGB',(1800,2200))
+                im=source_image(id_,(1800,2200))
                 im.getexif()[271]='Panasonic'; im.getexif()[272]='DMC-G7'
                 im.save(data,'JPEG',exif=im.getexif())
                 return Response(content=data.getvalue())
@@ -185,7 +205,7 @@ class Tests(unittest.TestCase):
         self.assertNotIn("monsenor",fallback)
         result={"date":day.isoformat(),"campId":"ocoa","strategyVersion":pipeline.STRATEGY,
                 "outputs":[f"public/carousels/{day.isoformat()}-ocoa-{n:02}.jpg" for n in range(1,5)],
-                "files":["a","b","c","d"]}
+                "files":["a","b","c","d"],"sourcePhotoHashes":synthetic_signatures(["a","b","c","d"])}
         with self.assertRaises(ClaimConflict):
             pipeline.verify_candidate(result,[],day,reservation=state,allow_without_reel=True)
         claim=proposed_claim(state,[],day,"carousel","ocoa")
@@ -225,7 +245,7 @@ class Tests(unittest.TestCase):
                     return Response([])
                 ident=url.split('/')[-1].split('?')[0]
                 self.read.append(ident)
-                data=BytesIO();Image.new('RGB',(1350,1600)).save(data,'JPEG')
+                data=BytesIO();source_image(ident).save(data,'JPEG')
                 return Response(content=data.getvalue())
         calls=[]
         def claim(camp):
@@ -252,6 +272,80 @@ class Tests(unittest.TestCase):
                 '2026-12-24', ficha_available=lambda _: True)
             self.assertNotIn("old",result["files"])
             self.assertNotIn("old",drive.read)
+
+    def test_all_history_beyond_twenty_and_remote_manual_receipt(self):
+        drive=Drive()
+        history=[{"campId":"Monseñor","files":["old"],"instagramMediaId":"very-old"}]
+        history += [{"campId":"ocoa","files":[str(n)],"instagramMediaId":str(n)} for n in range(21)]
+        with TemporaryDirectory() as folder,patch.object(pipeline,'ROOT',Path(folder)),patch.object(pipeline,'OUTPUT',Path(folder)/'public'):
+            result=pipeline.generate(drive,['monsenor'],history,
+                {'camps':[{'id':'monseñor','name':'Monseñor','location':'Bonao','pdfUrl':'verified'}]},
+                '2027-01-02',ficha_available=lambda _: True)
+            self.assertNotIn("old",drive.read)
+            self.assertEqual(len(result["sourcePhotoHashes"]),4)
+        day=date(2027,1,2)
+        result["outputs"]=[f"public/carousels/{day.isoformat()}-monsenor-{n:02}.jpg" for n in range(1,5)]
+        old={"format":"carousel","campId":"Monseñor","publicationDate":"2026-10-01",
+             "instagramMediaId":"manual-original","files":[result["files"][0]],"receiptSource":"manual-publications.json"}
+        claim=proposed_claim(empty_reservation(day),[],day,"carousel","monsenor")
+        with self.assertRaisesRegex(RuntimeError,"ya utilizada"):
+            pipeline.verify_candidate(result,[old],day,reservation=claim,allow_without_reel=True,require_reservation=True)
+        old["files"]=["different-drive-id"]
+        previous=result["sourcePhotoHashes"][result["files"][0]]
+        old["sourcePhotoHashes"]={"different-drive-id":previous}
+        with self.assertRaisesRegex(RuntimeError,"idéntica"):
+            pipeline.verify_candidate(result,[old],day,reservation=claim,allow_without_reel=True,require_reservation=True)
+
+    def test_skips_drive_checksum_copies_and_same_batch_near_duplicates(self):
+        class DuplicateDrive(Drive):
+            def get(self,url,params,timeout):
+                if params.get('q'):
+                    root=params['q'].split("'")[1]
+                    if root=="A":
+                        digest="a"*32
+                        return Response([dict(item("old","old.jpg"),md5Checksum=digest),
+                            dict(item("copy-old","000-copy.jpg"),md5Checksum=digest),
+                            item("a","a.jpg"),item("dup","a-duplicate.jpg"),
+                            item("near","a-similar.jpg"),item("b","b.jpg"),item("c","c.jpg"),item("d","d.jpg")])
+                    return super().get(url,params,timeout)
+                ident=url.split('/')[-1].split('?')[0]
+                self.read.append(ident)
+                im=source_image("a" if ident in ("dup","near") else ident)
+                if ident=="near":
+                    im=ImageEnhance.Brightness(im).enhance(.90)
+                data=BytesIO();im.save(data,"JPEG")
+                return Response(content=data.getvalue())
+        drive=DuplicateDrive()
+        with TemporaryDirectory() as folder,patch.object(pipeline,'ROOT',Path(folder)),patch.object(pipeline,'OUTPUT',Path(folder)/'public'):
+            result=pipeline.generate(drive,['monsenor'],[{'campId':'Monseñor','files':['old']}],
+                {'camps':[{'id':'monseñor','name':'Monseñor','location':'Bonao','pdfUrl':'verified'}]},
+                '2027-01-02',ficha_available=lambda _: True)
+            self.assertEqual(result["files"],["a","b","c","d"])
+            self.assertNotIn("copy-old",drive.read)
+            self.assertIn("near",drive.read)
+
+    def test_heic_originals_are_read_and_prioritized(self):
+        class HeicDrive:
+            def get(self,url,params,timeout):
+                if params.get('q'):
+                    root=params['q'].split("'")[1]
+                    if root==pipeline.FOLDERS["villa-altagracia"]:
+                        return Response([item("E","Fotos","application/vnd.google-apps.folder")])
+                    if root=="E":
+                        return Response([item("jpeg","000-old.jpg")] + [
+                            dict(item("heic"+str(n),f"IMG_{n}.HEIC","image/heic"),
+                                 imageMediaMetadata={"time":f"2026:09:0{n+1} 10:00:00"}) for n in range(4)])
+                    return Response([])
+                ident=url.split('/')[-1].split('?')[0]
+                im=source_image(ident)
+                data=BytesIO();im.save(data,"HEIF" if ident.startswith("heic") else "JPEG")
+                return Response(content=data.getvalue())
+        with TemporaryDirectory() as folder,patch.object(pipeline,'ROOT',Path(folder)),patch.object(pipeline,'OUTPUT',Path(folder)/'public'):
+            result=pipeline.generate(HeicDrive(),["villa-altagracia"],[],
+                  {"camps":[{"id":"villa-altagracia","name":"Eco","location":"Villa Altagracia","pdfUrl":"valid"}]},
+                  "2027-01-02",ficha_available=lambda _:True)
+            self.assertEqual(result["files"],["heic3","heic2","heic1","heic0"])
+            self.assertEqual(len(result["sourcePhotoHashes"]),4)
 
     def test_unverified_features_omitted(self):
         p=editorial('bonao','Bonao','Bejuco Aplastado')
@@ -282,7 +376,7 @@ class Tests(unittest.TestCase):
                 id_=url.split('/')[-1].split('?')[0]
                 self.read.append(id_)
                 data=BytesIO()
-                im=Image.new('RGB',(1800,2200))
+                im=source_image(id_,(1800,2200))
                 im.getexif()[271]='Panasonic'; im.getexif()[272]='DMC-G7'
                 im.save(data,'JPEG',exif=im.getexif())
                 return Response(content=data.getvalue())
