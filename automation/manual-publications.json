@@ -26,5 +26,38 @@
     "instagramMediaId": "18082231961749181",
     "format": "carousel",
     "origin": "dots-manual"
+  },
+  {
+    "publicationDate": "2027-01-01",
+    "campId": "villa-altagracia",
+    "instagramMediaId": "18088143665549063",
+    "format": "carousel",
+    "origin": "dots-manual",
+    "strategyVersion": "2027-01-01-scene-editorial",
+    "files": [
+      "1LIJYRyGU3-jKGOjnEt6cVMOsrWou7FWO",
+      "1sTtVA55s5wZ0kJTys7VJoM2Ba0QXKwzB",
+      "1ozqqwtFunt1a9qXN5QjeyXe7E9_O8gAJ",
+      "1WuDCoBtLT-s23xpitR9i98F6RFfIyLpB"
+    ],
+    "sourcePhotoHashes": {
+      "1LIJYRyGU3-jKGOjnEt6cVMOsrWou7FWO": {
+        "sha256": "47a09b5ace5ab062b8a2773de5e1451be3896fd1dd4cf99f6cc65c7f095c429b",
+        "md5": "298cb18af16b8915d85f1582a988f9f1"
+      },
+      "1sTtVA55s5wZ0kJTys7VJoM2Ba0QXKwzB": {
+        "sha256": "35adccd1e5c0a91ce2a82ee7d75c30aac55373285f8e936288d519f48f7db7e0",
+        "md5": "edb0ab58fff79386d7d18b1dbf412ebd"
+      },
+      "1ozqqwtFunt1a9qXN5QjeyXe7E9_O8gAJ": {
+        "sha256": "c8b239d7a1399aa8beb471ca6d0180bd83aef0700cf3aff00f810bf16b1f5b64",
+        "md5": "66729134eafde49b9405a44e914505a4"
+      },
+      "1WuDCoBtLT-s23xpitR9i98F6RFfIyLpB": {
+        "sha256": "ddf6852b01a7a6d8ca8ca81557ebfc1147a42ab999556176ea670744a23fc772",
+        "md5": "e9f9c4ccf52e1b754b0adc10c255bb23"
+      }
+    },
+    "postUrl": "https://www.instagram.com/p/DhrGJEtCX3Z/"
   }
 ]
