@@ -3,8 +3,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import PurePosixPath
 import re
 
-CAROUSEL_PREPARATION_UTC = (15, 0)
-CAROUSEL_TARGET_UTC = (15, 30)
+CAROUSEL_PREPARATION_UTC = (14, 30)
+CAROUSEL_TARGET_UTC = (15, 0)
 
 
 def media_url(path, revision):
@@ -18,7 +18,7 @@ def media_url(path, revision):
 
 
 def carousel_target(now, event_name):
-    """Daily preparation at 15:00 UTC, publication target at 15:30 UTC."""
+    """Daily preparation at 14:30 UTC, publication target at 15:00 UTC."""
     if now.tzinfo is None:
         raise ValueError('An aware UTC timestamp is required')
     now = now.astimezone(timezone.utc)
