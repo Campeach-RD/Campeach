@@ -19,13 +19,13 @@ DAY=date(2026,12,25)
 
 class ReservationUnitTests(unittest.TestCase):
     def test_fallback_any_configured_schedule_same_worker_day(self):
-        for hour,minute,event,cron in ((14,59,"schedule","00 15 * * *"),
-              (23,5,"workflow_dispatch","05 19,23 * * *"),(0,5,"schedule","00 15 * * *"),
+        for hour,minute,event,cron in ((14,29,"schedule","30 14,17 * * *"),
+              (23,5,"workflow_dispatch","05 19,23 * * *"),(0,5,"schedule","30 14,17 * * *"),
               (23,31,"schedule","unknown"),(23,31,"schedule",""),(23,31,"schedule","30 19,21 * * *")):
             self.assertFalse(final_carousel_attempt(datetime(2026,12,25,hour,minute,tzinfo=timezone.utc),event,cron))
-        for hour,minute,cron in ((15,0,"00 15 * * *"),(16,17,"17 16,21 * * *"),
-              (17,30,"30 17 * * *"),(19,5,"05 19,23 * * *"),
-              (20,30,"00 15 * * *"),(23,31,"00 15 * * *"),(23,55,"05 19,23 * * *")):
+        for hour,minute,cron in ((14,30,"30 14,17 * * *"),(16,17,"17 16,21 * * *"),
+              (17,30,"30 14,17 * * *"),(19,5,"05 19,23 * * *"),
+              (20,0,"30 14,17 * * *"),(23,31,"30 14,17 * * *"),(23,55,"05 19,23 * * *")):
             self.assertTrue(final_carousel_attempt(datetime(2026,12,25,hour,minute,tzinfo=timezone.utc),"schedule",cron))
 
     def test_workflow_cron_labels_match_reservation_eligibility(self):
