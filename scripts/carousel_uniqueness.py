@@ -25,8 +25,9 @@ def used_photos(history,camp):
     for row in history:
         if row.get("format") not in (None,"carousel") or canonical_camp(row.get("campId",""))!=canonical_camp(camp):
             continue
-        ids.update(x for x in row.get("files",[]) if isinstance(x,str))
-        for v in (row.get("sourcePhotoHashes") or {}).values():
+        ids.update(x for x in (row.get("files") or []) if isinstance(x,str))
+        recorded=row.get("sourcePhotoHashes") or {}
+        for v in (recorded.values() if isinstance(recorded,dict) else []):
             if isinstance(v,dict):
                 signatures.append({k:v[k] for k in HEX if valid_hash(v.get(k),k)})
     return ids, signatures
