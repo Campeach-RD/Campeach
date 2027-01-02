@@ -79,7 +79,7 @@ def fitted(draw, p, text, size, color, serif=False):
         raise ValueError('Texto editorial no cabe en el área segura')
     draw.text(p, text, font=font(size, serif), fill=color, anchor='lt')
 
-def render_slide(image, plan, i):
+def render_slide(image, plan, i, scene=None):
     if image.size != SIZE or not 1 <= i <= 4:
         raise ValueError('Lámina inválida')
     if i == 1:
@@ -111,13 +111,39 @@ def render_slide(image, plan, i):
                 d.text((x, 1223), label, fill=CREAM, font=font(34), anchor='mm')
         fitted(d, (68, 1286 if plan['icons'] else 1176), 'DESLIZA PARA VER EL PLAN', 24 if plan['icons'] else 34, MINT)
         return result.convert('RGB')
-    result = Image.new('RGB', SIZE, CREAM)
-    d = ImageDraw.Draw(result)
-    fitted(d, (68, 63), 'CAMPEACH RD', 28, INK)
-    d.text((1012, 80), f'{i:02} / 04', fill=INK, font=font(28), anchor='rm')
-    result.paste(image.resize((752, 940), Image.Resampling.LANCZOS), (164, 122))
-    d.line((68, 1092, 1012, 1092), fill='#01a1aa', width=8)
-    fitted(d, (68, 1140), plan['name'] if i != 4 else '¿Con quién te vas?', 62, INK, True)
-    fitted(d, (68, 1240), CTA if i == 4 else plan['location'], 34, INK)
-    return result
-
+    # Mid/final slides keep the original full-bleed crop, not a small photo
+    # inset. Lower gradient is purely editorial and preserves actual scenery.
+    result=image.convert('RGBA')
+    overlay=Image.new('RGBA',SIZE)
+    gradient=ImageDraw.Draw(overlay)
+    for y in range(600,1350):
+        factor=(y-600)/749
+        gradient.line((0,y,1080,y),fill=(12,37,31,int(225*factor**1.45)))
+    result=Image.alpha_composite(result,overlay)
+    d=ImageDraw.Draw(result)
+    d.rounded_rectangle((64,62,370,133),radius=35,fill=INK)
+    fitted(d,(90,84),'CAMPEACH RD',31,CREAM)
+    d.rounded_rectangle((880,62,1016,133),radius=35,fill=INK)
+    d.text((948,98),f'{i:02} / 04',anchor='mm',font=font(26),fill=CREAM)
+    # A verified source label can name what's visibly present. For sources
+    # without an inspected label, use an explicitly generic prompt instead
+    # of pretending to recognize the photo or promising amenities.
+    generic={2:('PLAN','Haz un plan distinto','Guarda esta idea para tu próxima escapada.'),
+             3:('ESCAPADA','Baja el ritmo','Date un espacio para salir de la rutina.'),
+             4:('TU PRÓXIMO PLAN','¿Con quién te vas?','Consulta condiciones y disponibilidad.')}
+    category,heading,subline=(scene['category'],scene['heading'],scene['subline']) if scene else generic[i]
+    cat=f'{i-1:02} · {category}'
+    pill_width=min(700,max(210,int(d.textlength(cat,font=font(27)))+56))
+    d.rounded_rectangle((68,865,68+pill_width,921),radius=27,fill=INK)
+    fitted(d,(92,879),cat,27,MINT)
+    fitted(d,(68,943),heading if i!=4 else '¿Con quién te vas?',83,CREAM,True)
+    fitted(d,(70,1044),subline,37,CREAM)
+    if i==4:
+        d.rounded_rectangle((68,1138,1012,1280),radius=28,fill=MINT)
+        d.text((540,1186),'COMENTA INFO',anchor='mm',font=font(46),fill=INK)
+        d.text((540,1243),'y te enviamos la ficha por DM.',anchor='mm',font=font(30),fill=INK)
+    else:
+        d.line((68,1162,1012,1162),fill=MINT,width=2)
+        fitted(d,(68,1193),f"{plan['name'].upper()} · {plan['location'].upper()}",24,MINT)
+        fitted(d,(68,1265),'DESLIZA PARA SEGUIR',26,CREAM)
+    return result.convert('RGB')
