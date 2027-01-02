@@ -1,7 +1,8 @@
 import unittest
 from datetime import datetime, timezone
 from publication_support import (carousel_due, carousel_target, media_url, reel_publication_day,
-                                 reel_slot_is_open, verify_reel_publication)
+                                 reel_slot_is_open, verify_reel_publication, reel_preparation_is_open,
+                                 reel_wait_seconds, verify_reel_prepared)
 from reel_elevenlabs import check_voice_access
 from unittest.mock import Mock, patch
 
@@ -76,12 +77,31 @@ class ReelScheduleTests(unittest.TestCase):
                   'idempotencyKey': f'reel:{day}', 'campId': 'el-valle',
                   'output': f'public/reels/{day}-el-valle.mp4'}
         verify_reel_publication(result, now, 'schedule', day)
-        verify_reel_publication(result, datetime(2026,12,10,10,tzinfo=timezone.utc), 'workflow_dispatch', day)
+        with self.assertRaises(RuntimeError):
+            verify_reel_publication(result, datetime(2026,12,10,10,tzinfo=timezone.utc), 'workflow_dispatch', day)
         with self.assertRaises(RuntimeError):
             verify_reel_publication(result, datetime(2026,12,11,4,tzinfo=timezone.utc), 'schedule', day)
         for field in ('output','idempotencyKey','publicationDate'):
             with self.subTest(field=field), self.assertRaises(RuntimeError):
                 verify_reel_publication(dict(result, **{field:'stale'}), now, 'schedule', day)
 
+    def test_preparation_and_bounded_wait_before_11_ast(self):
+        day='2026-12-10'
+        now=datetime(2026,12,10,14,30,tzinfo=timezone.utc)
+        result={'publicationDate':day,'idempotencyKey':f'reel:{day}','campId':'el-valle',
+                'output':f'public/reels/{day}-el-valle.mp4'}
+        self.assertTrue(reel_preparation_is_open(now))
+        self.assertEqual(reel_wait_seconds(now,day),1800)
+        verify_reel_prepared(result,now,day)
+        for event in ('schedule','workflow_dispatch'):
+            with self.assertRaises(RuntimeError):
+                verify_reel_publication(result,now,event,day)
+            verify_reel_publication(result,now.replace(hour=15,minute=0),event,day)
+        self.assertEqual(reel_wait_seconds(now.replace(hour=15),day),0)
+        with self.assertRaises(RuntimeError):
+            reel_wait_seconds(now.replace(minute=29),day)
+        with self.assertRaises(RuntimeError):
+            reel_wait_seconds(datetime(2026,12,11,0,1,tzinfo=timezone.utc),day)
+        self.assertFalse(reel_preparation_is_open(datetime(2026,12,11,0,1,tzinfo=timezone.utc)))
 
 if __name__=='__main__':unittest.main()
