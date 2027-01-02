@@ -152,9 +152,9 @@ def generate(client, camps, history, catalog, stamp, *, ficha_available=public_f
                             key=lambda i: (preferred.get(i["id"], len(preferred)), i["name"].casefold(), i["id"]))
         # Prefer new HEIC originals in Eco and recent actual capture time. Unknown
         # dates keep the stable curated/name order rather than assuming upload date.
+        candidates.sort(key=lambda i:(i.get("imageMediaMetadata") or {}).get("time") or "",reverse=True)
         if camp=="villa-altagracia":
             candidates.sort(key=lambda i:is_heif_name(i["name"]),reverse=True)
-        candidates.sort(key=lambda i:(i.get("imageMediaMetadata") or {}).get("time") or "",reverse=True)
         assets = []
         signatures = {}
         for item in candidates:
