@@ -1,0 +1,53 @@
+name: Identificar candidatos originales para revisión local (sin publicar)
+on:
+  push:
+    branches: ["validation/carousel-scene-candidate-ids"]
+permissions:
+  contents: read
+jobs:
+  candidates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            automation
+            worker
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-liberation
+          python -m pip install -r automation/requirements.txt
+      - name: Obtener IDs de primeros candidatos de cada destino, sin subir archivos
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          set -euo pipefail
+          PYTHONPATH=scripts python - <<'PY'
+          import importlib.util,json,tempfile
+          from pathlib import Path
+          from unittest.mock import patch
+          from content_receipts import read_receipts
+          source=Path.cwd()
+          spec=importlib.util.spec_from_file_location('pipeline','scripts/cloud-daily-carousel.py')
+          p=importlib.util.module_from_spec(spec);spec.loader.exec_module(p)
+          history=p.merge_manual_photo_history(p.read_json(source/'automation/carousel-history.json',[]),read_receipts(source))
+          # Conservative simulated prior selection solely in memory for Eco.
+          history.append({"campId":"villa-altagracia","files":["1LIJYRyGU3-jKGOjnEt6cVMOsrWou7FWO","1sTtVA55s5wZ0kJTys7VJoM2Ba0QXKwzB","1ozqqwtFunt1a9qXN5QjeyXe7E9_O8gAJ","1WuDCoBtLT-s23xpitR9i98F6RFfIyLpB"]})
+          catalog=p.read_json(source/'worker/catalog.generated.json',{})
+          drive=p.session()
+          with tempfile.TemporaryDirectory() as d:
+              root=Path(d)
+              for camp in p.PRIORITY:
+                  with patch.object(p,'ROOT',root),patch.object(p,'OUTPUT',root/'public/carousels'):
+                      try:
+                          result=p.generate(drive,[camp],history,catalog,'2027-01-04')
+                      except RuntimeError as e: print('NO_READY_CANDIDATES:',camp,str(e));continue
+                      print('REVIEW_CANDIDATES:',camp,json.dumps(result['files']))
+          print('No publicación, no artifact, no pushes, archivos temporales eliminados.')
+          PY
