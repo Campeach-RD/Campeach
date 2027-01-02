@@ -48,16 +48,39 @@ def reel_publication_day(now):
     return now.astimezone(timezone(timedelta(hours=-4))).date().isoformat()
 
 
+REEL_PREPARATION_UTC = (14, 30)
+REEL_TARGET_UTC = (15, 0)
+
+def reel_target(now):
+    reel_publication_day(now)
+    return now.astimezone(timezone.utc).replace(hour=REEL_TARGET_UTC[0],minute=REEL_TARGET_UTC[1],second=0,microsecond=0)
+
+def reel_preparation_is_open(now):
+    day=reel_publication_day(now)
+    utc=now.astimezone(timezone.utc)
+    return utc.date().isoformat()==day and (utc.hour,utc.minute)>=REEL_PREPARATION_UTC
+
 def reel_slot_is_open(now, event_name):
-    reel_publication_day(now)  # Validate that the timestamp is aware.
-    local = now.astimezone(timezone(timedelta(hours=-4)))
-    return event_name != 'schedule' or local.hour >= 11
+    # Manual recovery and scheduled runs use the same owner-approved day/time.
+    return reel_preparation_is_open(now) and now.astimezone(timezone.utc)>=reel_target(now)
 
+def reel_wait_seconds(now,expected_day):
+    if expected_day!=reel_publication_day(now) or not reel_preparation_is_open(now):
+        raise RuntimeError('El Reel no corresponde a la ventana de preparación de hoy')
+    delay=max(0,(reel_target(now)-now.astimezone(timezone.utc)).total_seconds())
+    if delay>1800:
+        raise RuntimeError('Espera superior al límite de 30 minutos')
+    return delay
 
-def verify_reel_publication(result, now, event_name, expected_day):
-    if expected_day != reel_publication_day(now) or not reel_slot_is_open(now, event_name):
+def verify_reel_prepared(result,now,expected_day):
+    if expected_day!=reel_publication_day(now) or not reel_preparation_is_open(now):
         raise RuntimeError('El Reel no corresponde a la ventana de hoy en Santo Domingo')
     if (result.get('publicationDate') != expected_day
             or result.get('idempotencyKey') != f'reel:{expected_day}'
             or result.get('output') != f"public/reels/{expected_day}-{result.get('campId')}.mp4"):
         raise RuntimeError('La fecha, el archivo y la clave del Reel no coinciden')
+
+def verify_reel_publication(result, now, event_name, expected_day):
+    verify_reel_prepared(result,now,expected_day)
+    if not reel_slot_is_open(now,event_name):
+        raise RuntimeError('La publicación no puede comenzar antes de las 11:00 en Santo Domingo')

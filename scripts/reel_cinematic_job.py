@@ -13,7 +13,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from content_strategy import DAILY_HOLD
-from publication_support import reel_publication_day, verify_reel_publication
+from publication_support import reel_publication_day, verify_reel_prepared
 from reel_cinematic import make_plan, ass_text, command, probe, filehash, STYLE
 from reel_opening_guard import (record_opening, pointer_matches, check_unique, check_body_unique, source_rows, pending_rows)
 
@@ -275,7 +275,7 @@ def main():
     # scheduler owns this date/camp output and its idempotency key.
     candidate.replace(output)
     result=make_result(plan,data,day,output,opening)
-    verify_reel_publication(result,datetime.now(timezone.utc),os.environ.get("GITHUB_EVENT_NAME","workflow_dispatch"),day)
+    verify_reel_prepared(result,datetime.now(timezone.utc),day)
     (work/"result.json").write_text(json.dumps(result,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     (work/"cinematic-audit.json").write_text(json.dumps({"strategy":STYLE,"render_sha256":result["sha256"],
         "opening":opening,"shots":[{"source":c.get("drive_file_id") or c.get("approved_asset_id"),"role":c.get("shot_role") or "flow-opening","start":c.get("source_start",0),
