@@ -21,6 +21,7 @@ from google.oauth2 import service_account
 from PIL import Image, UnidentifiedImageError
 from pillow_heif import register_heif_opener
 from carousel_uniqueness import drive_hashes, photo_hashes, similar, used_photos, verify_unique_sources
+from carousel_scene_labels import scene_for
 
 register_heif_opener()
 
@@ -31,7 +32,7 @@ HISTORY = ROOT / "automation" / "carousel-history.json"
 # Only five destinations with vetted original photos, sourced details, and public fichas.
 # Ocoa's replacement PDF and live INFO path were verified Dec 24. Jarabacoa remains held.
 PRIORITY = ["el-valle", "ocoa", "santiago", "villa-altagracia", "monsenor"]
-STRATEGY = "2026-12-18-photo-editorial"
+STRATEGY = "2027-01-02-scene-editorial"
 # Curated, visually inspected originals from the respective Fotos folders, not screenshots.
 PREFERRED_PHOTOS = {
     "el-valle": ("1CfiQwED8-MSZ3lEkrye57cbPwRyBPwm-", "1MOEBWFSyOTDWWB-OPU48o5CbkFL10WXp",
@@ -155,11 +156,21 @@ def generate(client, camps, history, catalog, stamp, *, ficha_available=public_f
         candidates.sort(key=lambda i:(i.get("imageMediaMetadata") or {}).get("time") or "",reverse=True)
         if camp=="villa-altagracia":
             candidates.sort(key=lambda i:is_heif_name(i["name"]),reverse=True)
+        # Prefer visually inspected sources with known distinct scene groups;
+        # unknown sources keep a truthful generic heading if selected later.
+        candidates.sort(key=lambda i:scene_for(camp,i["id"]) is not None,reverse=True)
         assets = []
         signatures = {}
+        groups = set()
+        labels = {}
         for item in candidates:
             if len(assets) == 4:
                 break
+            scene=scene_for(camp,item["id"])
+            group=scene["group"] if scene else None
+            if group and group in groups:
+                print(f"Se omite otra vista del mismo escenario revisado: {item['id']}")
+                continue
             try:
                 response = client.get(f"https://www.googleapis.com/drive/v3/files/{item['id']}?alt=media",
                                       params={"supportsAllDrives": "true"}, timeout=180)
@@ -175,6 +186,9 @@ def generate(client, camps, history, catalog, stamp, *, ficha_available=public_f
                         print(f"Se omite foto idéntica o muy parecida: {item['id']}")
                         continue
                     signatures[item["id"]]=signature
+                    if group:
+                        groups.add(group)
+                        labels[item["id"]]=group
                     assets.append((item["id"],crop))
             except (UnidentifiedImageError, OSError, ValueError):
                 print(f"Se omite foto incompatible o pequeña: {item['id']}")
@@ -187,13 +201,13 @@ def generate(client, camps, history, catalog, stamp, *, ficha_available=public_f
         plan = editorial(camp, data["name"], data["location"])
         OUTPUT.mkdir(parents=True, exist_ok=True)
         outputs = []
-        for index, (_, photo) in enumerate(assets, 1):
+        for index, (original_id, photo) in enumerate(assets, 1):
             path = OUTPUT / f"{stamp}-{camp}-{index:02}.jpg"
-            render_slide(photo, plan, index).save(path, "JPEG", quality=95, subsampling=0, optimize=True)
+            render_slide(photo, plan, index, scene_for(camp,original_id)).save(path, "JPEG", quality=95, subsampling=0, optimize=True)
             outputs.append(path.relative_to(ROOT).as_posix())
         return {"date": stamp, "campId": camp, "files": [i for i, _ in assets], "outputs": outputs,
                 "caption": plan["caption"], "contentAngle": "experience", "strategyVersion": STRATEGY,
-                "sourcePhotoHashes": signatures}
+                "sourcePhotoHashes": signatures,"reviewedSceneGroups":labels}
     raise RuntimeError("Ningún destino tiene ficha pública verificable y 4 originales nuevos de calidad")
 
 def merge_manual_photo_history(history, receipts):
@@ -245,6 +259,9 @@ def verify_candidate(result, receipts, day, *, reservation=None,
     paths = [f"public/carousels/{day.isoformat()}-{camp}-{n:02}.jpg" for n in range(1,5)]
     if result.get("outputs") != paths or len(set(result.get("files") or [])) != 4:
         raise RuntimeError("El carrusel editorial necesita cuatro archivos originales y cuatro láminas")
+    selected_groups=[scene_for(camp,id_)["group"] for id_ in result["files"] if scene_for(camp,id_)]
+    if len(selected_groups)!=len(set(selected_groups)):
+        raise RuntimeError("Carrusel repite un escenario visual revisado")
     verify_unique_sources(result,receipts,require_hashes=require_reservation)
     return True
 
