@@ -21,7 +21,7 @@ from google.oauth2 import service_account
 from PIL import Image, UnidentifiedImageError
 from pillow_heif import register_heif_opener
 from carousel_uniqueness import drive_hashes, photo_hashes, similar, used_photos, verify_unique_sources
-from carousel_scene_labels import scene_for
+from carousel_scene_labels import scene_for, scene_rank
 
 register_heif_opener()
 
@@ -158,7 +158,7 @@ def generate(client, camps, history, catalog, stamp, *, ficha_available=public_f
             candidates.sort(key=lambda i:is_heif_name(i["name"]),reverse=True)
         # Prefer visually inspected sources with known distinct scene groups;
         # unknown sources keep a truthful generic heading if selected later.
-        candidates.sort(key=lambda i:scene_for(camp,i["id"]) is not None,reverse=True)
+        candidates.sort(key=lambda i:scene_rank(camp,i["id"]))
         assets = []
         signatures = {}
         groups = set()
