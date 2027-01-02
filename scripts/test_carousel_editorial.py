@@ -368,6 +368,52 @@ class Tests(unittest.TestCase):
             self.assertEqual(result["files"],["heic3","heic2","heic1","heic0"])
             self.assertEqual(len(result["sourcePhotoHashes"]),4)
 
+    def test_scene_labels_are_bound_to_actual_camp_and_source(self):
+        label=pipeline.scene_for("villa-altagracia","1TQYbitq9zncJENEmSMCFL9GqQ_4oPvAy")
+        self.assertEqual(label["group"],"cabana")
+        self.assertIn("cabaña",label["heading"])
+        self.assertIsNone(pipeline.scene_for("ocoa","1TQYbitq9zncJENEmSMCFL9GqQ_4oPvAy"))
+        self.assertIsNone(pipeline.scene_for("villa-altagracia","unknown"))
+        self.assertEqual(pipeline.scene_for("villa-altagracia","1MhqJgB7wGduD49lIvJK3HySogyPoaMEQ")["group"],
+                         pipeline.scene_for("villa-altagracia","1QmEMr-FmRvOzDVfWOb7uWGq8_9X8DZtf")["group"])
+
+    def test_full_bleed_middle_and_mint_cta(self):
+        photo=Image.new("RGB",(1080,1350),(120,60,40))
+        plan=editorial("villa-altagracia","Eco Aldea","Villa Altagracia")
+        scene=pipeline.scene_for("villa-altagracia","1sTtVA55s5wZ0kJTys7VJoM2Ba0QXKwzB")
+        for index in (2,3,4):
+            rendered=render_slide(photo,plan,index,scene if index==2 else None)
+            self.assertEqual(rendered.size,(1080,1350))
+            self.assertEqual(rendered.getpixel((540,450)),photo.getpixel((540,450)))
+            self.assertNotEqual(rendered.getpixel((500,1120)),photo.getpixel((500,1120)))
+        self.assertEqual(render_slide(photo,plan,4).getpixel((100,1200)),(199,246,223))
+
+    def test_known_scene_group_never_repeats_and_remote_gate_rejects(self):
+        def reviewed(camp,id_):
+            groups={"a":"pabellon","b":"pabellon","c":"cabana","d":"bosque","old":"camping"}
+            return {"group":groups[id_],"category":"ENTORNO","heading":"Escena verificada","subline":"Foto real."} if id_ in groups else None
+        with TemporaryDirectory() as folder,patch.object(pipeline,'ROOT',Path(folder)),patch.object(pipeline,'OUTPUT',Path(folder)/'public'),patch.object(pipeline,'scene_for',side_effect=reviewed):
+            result=pipeline.generate(Drive(),["monsenor"],[],
+                  {"camps":[{"id":"monseñor","name":"Monseñor","location":"Bonao","pdfUrl":"valid"}]},
+                  "2027-01-02",ficha_available=lambda _:True)
+            self.assertEqual(result["files"],["a","c","d","old"])
+            self.assertEqual(len(set(result["reviewedSceneGroups"].values())),4)
+            day=date(2027,1,2)
+            result["outputs"]=[f"public/carousels/{day.isoformat()}-monsenor-{n:02}.jpg" for n in range(1,5)]
+            claim=proposed_claim(empty_reservation(day),[],day,"carousel","monsenor")
+            result["files"]=["a","b","c","d"]
+            with self.assertRaisesRegex(RuntimeError,"escenario visual"):
+                pipeline.verify_candidate(result,[],day,reservation=claim,allow_without_reel=True,require_reservation=True)
+
+    def test_partial_review_puts_two_known_scenes_in_middle(self):
+        def reviewed(camp,id_):
+            return {"group":id_,"category":"ENTORNO","heading":"Escena verificada","subline":"Foto real."} if id_ in ("a","b") else None
+        with TemporaryDirectory() as folder,patch.object(pipeline,'ROOT',Path(folder)),patch.object(pipeline,'OUTPUT',Path(folder)/'public'),patch.object(pipeline,'scene_for',side_effect=reviewed):
+            result=pipeline.generate(Drive(),["monsenor"],[],
+                  {"camps":[{"id":"monseñor","name":"Monseñor","location":"Bonao","pdfUrl":"valid"}]},
+                  "2027-01-02",ficha_available=lambda _:True)
+            self.assertEqual(result["files"][1:3],["a","b"])
+
     def test_unverified_features_omitted(self):
         p=editorial('bonao','Bonao','Bejuco Aplastado')
         self.assertEqual(p['icons'],())
