@@ -305,8 +305,8 @@ class Tests(unittest.TestCase):
                         digest="a"*32
                         return Response([dict(item("old","old.jpg"),md5Checksum=digest),
                             dict(item("copy-old","000-copy.jpg"),md5Checksum=digest),
-                            item("a","a.jpg"),item("dup","a-duplicate.jpg"),
-                            item("near","a-similar.jpg"),item("b","b.jpg"),item("c","c.jpg"),item("d","d.jpg")])
+                            item("a","a.jpg"),item("dup","a0-duplicate.jpg"),
+                            item("near","a1-similar.jpg"),item("b","b.jpg"),item("c","c.jpg"),item("d","d.jpg")])
                     return super().get(url,params,timeout)
                 ident=url.split('/')[-1].split('?')[0]
                 self.read.append(ident)
@@ -323,6 +323,27 @@ class Tests(unittest.TestCase):
             self.assertEqual(result["files"],["a","b","c","d"])
             self.assertNotIn("copy-old",drive.read)
             self.assertIn("near",drive.read)
+
+    def test_insufficient_unique_photos_safely_rotates(self):
+        class RotateDrive:
+            def get(self,url,params,timeout):
+                if params.get("q"):
+                    root=params["q"].split("'")[1]
+                    for camp in ("villa-altagracia","monsenor"):
+                        if root==pipeline.FOLDERS[camp]:
+                            return Response([item(camp+"-folder","Fotos","application/vnd.google-apps.folder")])
+                        if root==camp+"-folder":
+                            return Response([item(camp+str(i),f"photo-{i}.jpg") for i in range(4)])
+                    return Response([])
+                ident=url.split("/")[-1].split("?")[0]
+                data=BytesIO();source_image("same" if ident.startswith("villa-altagracia") else ident).save(data,"JPEG")
+                return Response(content=data.getvalue())
+        with TemporaryDirectory() as folder,patch.object(pipeline,'ROOT',Path(folder)),patch.object(pipeline,'OUTPUT',Path(folder)/'public'):
+            result=pipeline.generate(RotateDrive(),["villa-altagracia","monsenor"],[],
+                {"camps":[{"id":"villa-altagracia","name":"Eco","location":"Villa Altagracia","pdfUrl":"valid"},
+                          {"id":"monseñor","name":"Monseñor","location":"Bonao","pdfUrl":"valid"}]},
+                "2027-01-02",ficha_available=lambda _:True)
+            self.assertEqual(result["campId"],"monsenor")
 
     def test_heic_originals_are_read_and_prioritized(self):
         class HeicDrive:
