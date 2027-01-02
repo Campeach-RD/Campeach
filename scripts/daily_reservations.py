@@ -17,11 +17,16 @@ import tempfile
 import time
 
 if __package__:
+    from .publication_support import CAROUSEL_PREPARATION_UTC
     from .content_receipts import (AST, already_published, canonical_camp, receipt_day,
                                    read_git_receipts)
 else:
+    from publication_support import CAROUSEL_PREPARATION_UTC
     from content_receipts import (AST, already_published, canonical_camp, receipt_day,
                                   read_git_receipts)
+
+CAROUSEL_SCHEDULE_CRONS = frozenset({"00 15 * * *", "17 16,21 * * *", "30 17 * * *", "05 19,23 * * *"})
+CAROUSEL_MANUAL_RECOVERY_UTC = (19, 30)
 
 FORMATS = ("reel", "carousel")
 CAMP_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -47,11 +52,11 @@ def final_carousel_attempt(now,event_name,cron,manual_recovery=False):
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError("Timestamp con zona requerido")
     utc=now.astimezone(timezone.utc)
-    eligible=((event_name=="schedule" and cron in {"30 19,21 * * *","17 20,22 * * *","05 23 * * *"})
-              or (event_name=="workflow_dispatch" and manual_recovery is True))
-    return (eligible
-            and utc.date()==now.astimezone(AST).date()
-            and (utc.hour,utc.minute)>=(19,30))
+    eligible=((event_name=="schedule" and cron in CAROUSEL_SCHEDULE_CRONS
+               and (utc.hour,utc.minute)>=CAROUSEL_PREPARATION_UTC)
+              or (event_name=="workflow_dispatch" and manual_recovery is True
+                  and (utc.hour,utc.minute)>=CAROUSEL_MANUAL_RECOVERY_UTC))
+    return eligible and utc.date()==now.astimezone(AST).date()
 
 def reservation_path(day):
     return f"automation/daily-reservations/{_day(day).isoformat()}.json"
