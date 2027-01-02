@@ -19,13 +19,22 @@ DAY=date(2026,12,25)
 
 class ReservationUnitTests(unittest.TestCase):
     def test_fallback_any_configured_schedule_same_worker_day(self):
-        for hour,minute,event,cron in ((19,29,"schedule","30 19,21 * * *"),
-              (23,5,"workflow_dispatch","05 23 * * *"),(0,5,"schedule","05 23 * * *"),
-              (23,31,"schedule","unknown"),(23,31,"schedule","")):
+        for hour,minute,event,cron in ((14,29,"schedule","30 14,17 * * *"),
+              (23,5,"workflow_dispatch","05 19,23 * * *"),(0,5,"schedule","30 14,17 * * *"),
+              (23,31,"schedule","unknown"),(23,31,"schedule",""),(23,31,"schedule","30 19,21 * * *")):
             self.assertFalse(final_carousel_attempt(datetime(2026,12,25,hour,minute,tzinfo=timezone.utc),event,cron))
-        for hour,minute,cron in ((19,30,"30 19,21 * * *"),(22,17,"17 20,22 * * *"),
-              (23,31,"30 19,21 * * *"),(23,5,"05 23 * * *"),(23,55,"05 23 * * *")):
+        for hour,minute,cron in ((14,30,"30 14,17 * * *"),(16,17,"17 16,21 * * *"),
+              (17,30,"30 14,17 * * *"),(19,5,"05 19,23 * * *"),
+              (20,0,"30 14,17 * * *"),(23,31,"30 14,17 * * *"),(23,55,"05 19,23 * * *")):
             self.assertTrue(final_carousel_attempt(datetime(2026,12,25,hour,minute,tzinfo=timezone.utc),"schedule",cron))
+
+    def test_workflow_cron_labels_match_reservation_eligibility(self):
+        import re
+        workflow=Path(__file__).resolve().parents[1]/".github/workflows/daily-carousel.yml"
+        # Isolated sparse-checkout validation may intentionally omit workflow YAML.
+        if workflow.exists():
+            self.assertEqual(set(re.findall(r'- cron: "([^"]+)"',workflow.read_text())),
+                             reservations.CAROUSEL_SCHEDULE_CRONS)
 
     def test_explicit_manual_recovery_same_worker_day(self):
         for hour,minute,flag,expected in ((19,29,True,False),(19,30,True,True),
