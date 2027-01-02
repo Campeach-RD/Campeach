@@ -1,0 +1,51 @@
+name: Private ElevenLabs speech smoke test (no artifact)
+on:
+  push:
+    branches: [validation/elevenlabs-private-speech-smoke]
+permissions:
+  contents: read
+jobs:
+  private-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+    steps:
+      - name: Test private noncommercial Spanish speech within included quota
+        run: |
+          python3 - <<'PY'
+          import json,os,urllib.request,urllib.error,base64,hashlib
+          key=os.environ.get("ELEVENLABS_API_KEY")
+          assert key,"Existing configured key unavailable"
+          def req(path,payload=None):
+              data=json.dumps(payload).encode() if payload is not None else None
+              request=urllib.request.Request("https://api.elevenlabs.io"+path,data=data,headers={"xi-api-key":key,"Content-Type":"application/json"})
+              try:
+                  with urllib.request.urlopen(request,timeout=90) as r: return json.load(r)
+              except urllib.error.HTTPError as err:
+                  raise RuntimeError("ElevenLabs HTTP "+str(err.code)) from None
+          s=req("/v1/user/subscription")
+          tier=s.get("tier");limit=s.get("character_limit");used=s.get("character_count")
+          assert tier=="free" and s.get("status")=="free","Expected user's free account only; stop"
+          assert isinstance(limit,int) and isinstance(used,int),"Included credit balance unavailable"
+          assert s.get("allowed_to_extend_character_limit") is False,"Overage unclear; stop"
+          text="Esta es una prueba privada de pronunciación en español."
+          remaining=limit-used
+          assert remaining>=max(200,len(text)*2),"Insufficient included credits"
+          print("Before: tier free; included credits remaining",remaining)
+          voice=req("/v1/voices/FGY2WhTYpPnrIDTdsKH5")
+          assert voice.get("voice_id")=="FGY2WhTYpPnrIDTdsKH5","Configured voice unavailable"
+          payload={"text":text,"model_id":"eleven_multilingual_v2","language_code":"es","voice_settings":{"stability":0.43,"similarity_boost":0.75,"style":0.25,"use_speaker_boost":True,"speed":1.04}}
+          result=req("/v1/text-to-speech/FGY2WhTYpPnrIDTdsKH5/with-timestamps?output_format=mp3_44100_128",payload)
+          audio=base64.b64decode(result["audio_base64"],validate=True)
+          a=result["alignment"]
+          assert ''.join(a["characters"])==text
+          assert len(a["characters"])==len(a["character_start_times_seconds"])==len(a["character_end_times_seconds"])
+          assert len(audio)>1000 and a["character_end_times_seconds"][-1]>0
+          print("Private generic Spanish sample: returned audio bytes",len(audio),"aligned characters",len(text),"speech duration",round(a["character_end_times_seconds"][-1],3),"seconds")
+          del audio,result,a
+          after=req("/v1/user/subscription")
+          assert after["character_limit"]==limit and after["character_count"]<=limit
+          print("After: included credits remaining",limit-after["character_count"],"observed usage",after["character_count"]-used)
+          print("No audio written to disk, no artifact, no business data, no published content, no overage.")
+          PY
