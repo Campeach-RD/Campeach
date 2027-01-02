@@ -2,11 +2,10 @@ name: Carruseles de Campeach (diario)
 
 on:
   schedule:
-    # GitHub ha retrasado ejecuciones más de cinco horas. Abrir a las 11:00 AST,
-    # con objetivo 11:30 AST y reintentos dentro de la fecha UTC del Worker.
-    - cron: "00 15 * * *"
+    # GitHub ha retrasado ejecuciones más de cinco horas. Abrir a las 10:30 AST,
+    # con objetivo 11:00 AST y reintentos dentro de la fecha UTC del Worker.
+    - cron: "30 14,17 * * *"
     - cron: "17 16,21 * * *"
-    - cron: "30 17 * * *"
     - cron: "05 19,23 * * *"
   workflow_dispatch:
     inputs:
