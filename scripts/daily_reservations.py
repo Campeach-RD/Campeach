@@ -25,7 +25,7 @@ else:
     from content_receipts import (AST, already_published, canonical_camp, receipt_day,
                                   read_git_receipts)
 
-CAROUSEL_SCHEDULE_CRONS = frozenset({"00 15 * * *", "17 16,21 * * *", "30 17 * * *", "05 19,23 * * *"})
+CAROUSEL_SCHEDULE_CRONS = frozenset({"30 14,17 * * *", "17 16,21 * * *", "05 19,23 * * *"})
 CAROUSEL_MANUAL_RECOVERY_UTC = (19, 30)
 
 FORMATS = ("reel", "carousel")
